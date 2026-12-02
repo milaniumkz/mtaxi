@@ -51,6 +51,7 @@ async function submitOrderOfferAsync(data, auth) {
     order.status !== 0 ||
     order.userId === driver?.id ||
     driver?.isDriver !== true ||
+    driver.roleState === "PASSENGER" ||
     driver.statusDriver !== "approved"
   )
     return fail("OFFER_FORBIDDEN", "Нельзя предложить цену по этому заказу");
@@ -70,7 +71,10 @@ async function submitOrderOfferAsync(data, auth) {
     if (
       !o ||
       o.status !== 0 ||
-      d?.statusDriver !== "approved" ||
+      d?.isDriver !== true ||
+      o.userId === d.id ||
+      d.roleState === "PASSENGER" ||
+      d.statusDriver !== "approved" ||
       d.blocked ||
       d.hasActiveDriverOrder
     )

@@ -193,6 +193,15 @@ function updatePreferencesInStore(store, data, auth) {
   if (!user) {
     return { success: false, code: "USER_NOT_FOUND", error: "Пользователь не найден" };
   }
+  if (data.resetDriverAvailabilityOnEntry === true && user.isDriver === true &&
+      !user.activeDriverOrderId && !user.hasActiveDriverOrder &&
+      !store.orders.some((order) => order.driverId === user.id && [2, 3, 4].includes(Number(order.status))) &&
+      normalizeRoleState(user.roleState) !== 'DRIVER_ON_TRIP') {
+    user.driverOnLine = false;
+    if (normalizeRoleState(user.roleState) === 'DRIVER_ONLINE') {
+      user.roleState = 'DRIVER_OFFLINE';
+    }
+  }
   const targetRoleState = normalizeRoleState(data.targetRoleState);
   if (targetRoleState) {
     if (!ALLOWED_ROLE_STATES.has(targetRoleState)) {
@@ -204,6 +213,7 @@ function updatePreferencesInStore(store, data, auth) {
     if (targetRoleState === 'DRIVER_ONLINE' && (user.statusDriver !== 'approved' || user.blocked)) return {success:false,code:'DRIVER_APPROVAL_REQUIRED',error:'Для выхода на линию дождитесь подтверждения водителя'};
     user.roleState = targetRoleState;
     if (targetRoleState === "PASSENGER") {
+      user.driverOnLine = false;
       user.activeMode = "passenger";
       user.preferredClientMode = "passenger";
     }

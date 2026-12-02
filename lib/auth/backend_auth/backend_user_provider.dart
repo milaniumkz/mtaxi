@@ -46,6 +46,24 @@ BaseAuthUser activateBackendUser(Map<String, dynamic>? user) {
   return currentUser!;
 }
 
+Future<Map<String, dynamic>> resetDriverAvailabilityOnEntry(
+    Map<String, dynamic> user) async {
+  if (user['isDriver'] != true ||
+      (user['driverOnLine'] != true && user['roleState'] != 'DRIVER_ONLINE') ||
+      user['roleState'] == 'DRIVER_ON_TRIP' ||
+      user['hasActiveDriverOrder'] == true ||
+      (user['activeDriverOrderId'] ?? '').toString().isNotEmpty) return user;
+  final response = await makeCloudCall(
+    'updateUserPreferences',
+    {'resetDriverAvailabilityOnEntry': true},
+    timeout: const Duration(seconds: 4),
+  );
+  final updated = response['user'];
+  return response['success'] == true && updated is Map
+      ? Map<String, dynamic>.from(updated)
+      : user;
+}
+
 Future<Map<String, dynamic>?> _loadCurrentBackendUser() async {
   final token = await getStoredBackendAccessToken();
   if (token.isNotEmpty) {
@@ -58,7 +76,7 @@ Future<Map<String, dynamic>?> _loadCurrentBackendUser() async {
       await saveBackendUserFromResponse(response);
       final user = response['user'];
       if (response['success'] == true && user is Map) {
-        return Map<String, dynamic>.from(user);
+        return resetDriverAvailabilityOnEntry(Map<String, dynamic>.from(user));
       }
       await clearBackendSession();
       return null;

@@ -11,7 +11,7 @@ function sessionScope(userId) {
 function preferencesScope(userId) {
   return { userLockId: userId, tables: {
     users: filter(`id=$1 OR id IN (SELECT user_id FROM orders WHERE id IN (${activeTrip}))`, userId),
-    orders: filter(`id IN (${activeTrip})`, userId),
+    orders: filter(`id IN (${activeTrip}) OR (driver_id=$1 AND status IN (2,3,4))`, userId),
     app_settings: true,
     notifications: filter(`data->>'orderId' IN (${activeTrip})`, userId),
     notification_deliveries: filter(`notification_id IN (SELECT id FROM notifications WHERE data->>'orderId' IN (${activeTrip}))`, userId),

@@ -511,7 +511,9 @@ function queueOrderPushEventInStore(store, {
     orderId: order.id,
     targetRole: role,
     targetUserIds,
-    excludeUserIds,
+    excludeUserIds: role === "driver" && ["ORDER_CREATED", "ORDER_AVAILABLE"].includes(normalizedEvent)
+      ? [...new Set([...excludeUserIds, order.userId].filter(Boolean))]
+      : excludeUserIds,
     orderAlert,
     initialPageName: initialPageName || (role === "driver" ? "homeDriver" : "seachDriver"),
     dedupeKey: `${order.id}:${normalizedEvent}:${role}:${targetUserIds.join(",")}${eventId ? ":" + eventId : ""}`,

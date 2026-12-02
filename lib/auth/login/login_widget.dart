@@ -167,7 +167,8 @@ class _LoginWidgetState extends State<LoginWidget> {
         );
         return;
       }
-      final user = Map<String, dynamic>.from(result['user'] as Map);
+      final user = await resetDriverAvailabilityOnEntry(Map<String, dynamic>.from(result['user'] as Map));
+      if (!mounted) return;
       final admin = user['role'] == 'admin';
       if (_adminHost && !admin) {
         await authManager.prepareForFreshSignIn();

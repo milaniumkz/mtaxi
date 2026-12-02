@@ -15,6 +15,7 @@ const { readStoreAsync: read, withStoreAsync: write } = require("../src/store");
 const {
   createPassengerOrderAsync: create,
   acceptOrderAsync: accept,
+  listAvailableDriverOrdersAsync: available,
   cancelPassengerOrderAsync: cancel,
   advanceDriverOrderStatusAsync: advance,
   expirePendingOrderIfNeededAsync: expire,
@@ -485,4 +486,37 @@ test('accepted counteroffer survives thirty lost driver references and session r
  }
  const final=await read();assert.equal(final.orders[0].driverId,d.id);
  assert.equal(final.ledger.filter(x=>x.type==='order_commission').length,1);
+});
+
+test("a dual-role account cannot see, take or bid on its own ride", async () => {
+  await write((s) => Object.assign(u(s, p.id), {
+    isDriver: true, statusDriver: "approved", driverOnLine: true,
+    roleState: "DRIVER_ONLINE",
+  }));
+  const passenger = await preferences({ targetRoleState: "PASSENGER" }, auth(p));
+  assert.equal(passenger.user.driverOnLine, false);
+  const order = await make();
+  assert.equal(order.success, true);
+  const notification = (await read()).notifications.find((n) =>
+    n.type === "ORDER_CREATED" && n.orderId === order.orderDocPath.split("/").pop());
+  assert.ok(notification.excludeUserIds.includes(p.id));
+  await preferences({ targetRoleState: "DRIVER_ONLINE" }, auth(p));
+  assert.ok(!(await available({}, auth(p))).orders.some((entry) => entry.id === order.orderDocPath.split("/").pop()));
+  assert.equal((await accept(args(order), auth(p))).code, "OWN_ORDER_FORBIDDEN");
+  assert.equal((await offer({ ...args(order), price: 600 }, auth(p))).success, false);
+  const stored = await read();
+  assert.equal(stored.orders.find((entry) => entry.id === order.orderDocPath.split("/").pop()).status, 0);
+  assert.equal(stored.ledger.filter((entry) => entry.type === "order_commission").length, 0);
+});
+
+test("a new session goes offline unless the driver has an assigned trip", async () => {
+  await preferences({ targetRoleState: "DRIVER_ONLINE" }, auth(d));
+  const entry = await preferences({ resetDriverAvailabilityOnEntry: true }, auth(d));
+  assert.equal(entry.user.driverOnLine, false);
+  assert.equal(entry.user.roleState, "DRIVER_OFFLINE");
+  await preferences({ targetRoleState: "DRIVER_ONLINE" }, auth(d));
+  const order = await make();
+  assert.equal((await accept(args(order), auth(d))).accepted, true);
+  const resuming = await preferences({ resetDriverAvailabilityOnEntry: true }, auth(d));
+  assert.equal(resuming.user.roleState, "DRIVER_ON_TRIP");
 });

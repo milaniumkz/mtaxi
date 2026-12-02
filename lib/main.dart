@@ -945,6 +945,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(consumePendingDriverOverlayAction());
       unawaited(_loadRuntimeSettings(forceRefresh: true));
       _updateLastActive();
       _startActiveTimer();

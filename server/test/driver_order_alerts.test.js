@@ -24,3 +24,11 @@ test('old Android clients and other platforms keep normal FCM presentation',()=>
  assert.equal(recipientOrderNotification(sample(),n,{...token,supportsOrderOverlay:false},now).androidDataOnly,false);
  assert.equal(recipientOrderNotification(sample(),n,{...token,deviceType:'iOS'},now).androidDataOnly,false);
 });
+test('passenger mode and the owner of an order are excluded from driver alerts', () => {
+  const store = sample();
+  store.users[0].roleState = 'PASSENGER';
+  assert.equal(recipientOrderNotification(store, n, token, now), null);
+  store.users[0].roleState = 'DRIVER_ONLINE';
+  store.orders[0].userId = token.userId;
+  assert.equal(recipientOrderNotification(store, n, token, now), null);
+});

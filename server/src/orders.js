@@ -484,7 +484,7 @@ function compactOrder(order) {
 
 function canDriverSeeOrder(order, driver, { driverPoint = null, radiusKm = 10, passenger = null } = {}) {
   if (!order || Number(order.status) !== ORDER_STATUS.OPEN || normalizeString(order.driverId)) return false;
-  if (!driver || driver.isDriver !== true || normalizeString(driver.statusDriver).toLowerCase() !== "approved") {
+  if (!driver || order.userId === driver.id || driver.roleState === "PASSENGER" || driver.isDriver !== true || normalizeString(driver.statusDriver).toLowerCase() !== "approved") {
     return false;
   }
   const orderPoints = [
@@ -764,6 +764,9 @@ function acceptOrderInStore(store, auth, orderId) {
   }
 
   if (order.userId === driver.id) return { success: false, code: "OWN_ORDER_FORBIDDEN", error: "Нельзя принять собственный заказ" };
+  if (driver.roleState === "PASSENGER") {
+    return { success: false, accepted: false, code: "DRIVER_OFFLINE", error: "Сначала выйдите на линию" };
+  }
   const isVipDriver = driver.vip === true;
   const requiredBalance = isVipDriver ? 0 : requiredDriverBalance(order, store.settings || {});
   const balance = asNumber(driver.balance) || 0;

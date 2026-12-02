@@ -1,5 +1,5 @@
 name: Deploy web and backend without APK
-# Deploy WhatsApp pairing, login support and operational alerts; preserve APK downloads.
+# Deploy driver assignment, passenger-mode notification and availability fixes.
 on:
   push:
     branches: [codex/full-audit-20261023]
