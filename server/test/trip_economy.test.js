@@ -48,6 +48,8 @@ const p = {
     phone: "+77010000102",
     isDriver: true,
     statusDriver: "approved",
+    roleState: "DRIVER_ONLINE",
+    driverOnLine: true,
     balance: 1000,
     bonusBalance: 1000,
     displayName: "Водитель",
@@ -565,7 +567,7 @@ test("commission can take a driver off duty while the assigned trip continues", 
 
 test("admin dashboard counts monetary commission and only commission refunds in range", async () => {
   const { getMoneyStatsAsync } = require("../src/payments");
-  const day = "2026-12-01T08:00:00.000Z";
+  const day = new Date().toISOString();
   await write((s) => {
     u(s, p.id).createdAt = day;
     u(s, d.id).createdAt = day;
@@ -576,10 +578,13 @@ test("admin dashboard counts monetary commission and only commission refunds in 
       { id: "money-refund", type: "order_commission_refund", amount: 80, balanceBefore: 50, balanceAfter: 65, createdAt: day },
       { id: "passenger-refund", type: "passenger_trip_refund", amount: 200, cashAmount: 200, createdAt: day },
       { id: "top-up", type: "driver_top_up", amount: 1000, createdAt: day },
-      { id: "out-of-range", type: "order_commission", amount: 1000, cashAmount: 1000, createdAt: "2026-11-30T08:00:00.000Z" },
+      { id: "out-of-range", type: "order_commission", amount: 1000, cashAmount: 1000, createdAt: new Date(Date.now() - 86400000).toISOString() },
     ].map((entry) => ({ ...entry, userId: d.id }));
   });
-  const dates = { from: "2026-11-30T19:00:00Z", to: "2026-12-01T18:59:59.999Z" };
+  const dates = {
+    from: new Date(Date.now() - 3600000).toISOString(),
+    to: new Date(Date.now() + 3600000).toISOString(),
+  };
   const result = await getMoneyStatsAsync({ ...dates, summaryOnly: true }, auth(a));
   assert.equal(result.totals.cashCommissionCharged, 60);
   assert.equal(result.totals.cashCommissionRefunded, 15);
@@ -605,7 +610,8 @@ test("administrator can end driver sessions without cancelling an active order",
   assert.equal(driver.driverOnLine, false);
   assert.equal(driver.roleState, "DRIVER_ON_TRIP");
   assert.ok(driver.activeDriverOrderId);
-  assert.equal(snapshot.auditLogs.at(-1).action, "adminEndUserSessions");
+  assert.ok(snapshot.auditLogs.some((entry) =>
+    entry.action === "adminEndUserSessions" && entry.target === input.userDocPath));
   const found = await adminListUsersAsync({ query: "8 (701) 000-01-02", role: "driver" }, auth(a));
   assert.equal(found.users[0].id, d.id);
 });
