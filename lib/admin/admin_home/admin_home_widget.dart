@@ -12,6 +12,8 @@ import '/admin/admin_utils.dart';
 import 'kaspi_requests_banner.dart';
 import 'kaspi_pos_connection_card.dart';
 import '/backend/push_notifications/web_push_button.dart';
+import '/admin/whatsapp/whatsapp_dialog.dart';
+import '/admin/whatsapp/admin_event_alerts.dart';
 
 const _mtaxiPageBg = Color(0xFF12051B);
 const _mtaxiMint = Color(0xFF28D8C6);
@@ -998,6 +1000,16 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
               final tiles = [
                 _adminActionTile(
                   context,
+                  icon: Icons.qr_code_2,
+                  title: 'WhatsApp Business',
+                  subtitle: 'Подключение и статус отправки кодов',
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const WhatsAppDialog(),
+                  ),
+                ),
+                _adminActionTile(
+                  context,
                   icon: Icons.analytics_outlined,
                   title: 'Статистика водителя',
                   subtitle: 'Активность, поездки и показатели',
@@ -1091,6 +1103,7 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
             ],
           ),
         ),
+        const AdminEventAlerts(),
         IconButton(
           onPressed: _refreshServerStatus,
           tooltip: 'Обновить',

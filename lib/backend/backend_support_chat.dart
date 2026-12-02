@@ -89,6 +89,7 @@ ChatsRecord chatRecordFromBackendJson(Map<String, dynamic> json) {
       'created_at': _parseBackendDate(json['createdAt']),
       'unread_for_user': json['unreadForUser'] ?? 0,
       'unread_for_admin': json['unreadForAdmin'] ?? 0,
+      'guest_login_support': json['guest'] == true,
       'backend_user_name': (user['displayName'] ?? '').toString(),
       'backend_user_phone': (user['phone'] ?? '').toString(),
       'backend_user_city': (user['city'] ?? '').toString(),

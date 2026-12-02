@@ -1,5 +1,5 @@
 name: Deploy web and backend without APK
-# Deploy 1.3.2 (70) including persistent active-trip subscriptions; no APK.
+# Deploy WhatsApp pairing, login support and operational alerts; preserve APK downloads.
 on:
   push:
     branches: [codex/full-audit-20261023]
@@ -30,6 +30,7 @@ jobs:
           --health-retries 12
     env:
       APP_URL: https://mtaxi.89.126.192.185.sslip.io
+      PUPPETEER_SKIP_DOWNLOAD: "true"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Install pinned Flutter
@@ -82,3 +83,4 @@ jobs:
           curl --fail --silent --show-error "$APP_URL/version.json"
           curl --fail --silent --show-error https://mtaxi-controls.89.126.192.185.sslip.io/readyz
           curl --fail --silent --show-error "$APP_URL/downloads/test-build.json"
+          curl --fail --silent --show-error -H 'Content-Type: application/json' -d '{}'             "$APP_URL/call/adminWhatsAppStatus" | jq -e '.code == "ADMIN_REQUIRED"'

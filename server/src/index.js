@@ -21,6 +21,7 @@ const {
 const { startMaintenanceScheduler } = require("./maintenance_scheduler");
 const { storeHealth, withStoreAsync } = require("./store");
 const { configureLaunchDefaultsInStore } = require('../scripts/configure_launch_defaults');
+const whatsapp = require("./whatsapp");
 const { runPreflight } = require("../scripts/preflight");
 
 const app = express();
@@ -148,6 +149,7 @@ app.get("/payments/kassa24/return", (req, res) => {
 });
 
 app.post("/call/:name", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const result = await dispatchCall(req.params.name, req.body || {}, req);
     res.json(result);
@@ -232,6 +234,7 @@ function startServer(options = {}) {
     const address = server.address();
     const actualPort = address && typeof address === "object" ? address.port : listenPort;
     console.log(`MTaxi backend listening on http://127.0.0.1:${actualPort}`);
+    if (options.port === undefined) whatsapp.start();
   });
   const kaspiWorker = options.kaspiWorker === undefined ? require('./kaspi_pos/automation').startKaspiAutomation() : options.kaspiWorker;
   return { server, scheduler, kaspiWorker, shutdownStarted: false };
@@ -244,6 +247,7 @@ function stopServer(runtime, signal = "shutdown") {
   runtime.shutdownStarted = true;
   runtime?.scheduler?.stop?.();
   runtime?.kaspiWorker?.stop?.();
+  if (whatsapp.enabled()) void whatsapp.stop();
   runtime?.server?.close?.(() => {
     console.log(`MTaxi backend stopped after ${signal}`);
   });

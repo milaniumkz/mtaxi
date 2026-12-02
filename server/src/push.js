@@ -1,4 +1,4 @@
-const { withStoreAsync, readStoreAsync, writeStoreAsync, newId } = require("./store");
+const { withStoreAsync, newId } = require("./store");
 const { requireAdmin } = require("./admin");
 const { asNumber, normalizeString } = require("./utils/values");
 const {newOrderNotification,onlineDriver,recipientOrderNotification}=require('./driver_order_alerts');
@@ -401,8 +401,7 @@ async function flushQueuedPushDeliveriesAsync(data = {}, auth) {
 
 async function flushQueuedPushDeliveriesInternalAsync(data = {}) {
   const limit = Math.max(1, Math.min(500, Math.trunc(asNumber(data.limit) || 100)));
-  const store = await readStoreAsync();
-  return flushQueuedPushDeliveriesForStore(store, limit, writeStoreAsync);
+  return withStoreAsync((store) => flushQueuedPushDeliveriesForStore(store, limit, async () => {}));
 }
 
 async function flushQueuedPushDeliveriesForStore(store, limit, persistStore) {

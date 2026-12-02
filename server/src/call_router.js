@@ -3,6 +3,9 @@ const { kaspiAutomation } = require('./kaspi_pos/automation');
 const { kaspiService } = require('./kaspi_pos');
 const { submitOrderOfferAsync, listOrderOffersAsync, respondOrderOfferAsync, getTripTrackingAsync, rateTripDriverAsync } = require('./order_offers');
 const { createPassengerTopUpPaymentAsync } = require('./payments');
+const { listAdminEvents } = require("./admin_events");
+const whatsapp = require("./whatsapp");
+const { guestSupportAsync } = require("./support");
 const {
   passwordLogin,
   registerWithPassword,
@@ -144,6 +147,23 @@ const handlers = {
   registerWithPassword: async ({ data }) => registerWithPassword(data),
   passwordLogin: async ({ data }) => passwordLogin(data),
   lookupUserByPhone: async ({ data }) => lookupUserByPhone(data),
+  adminOperationalEvents: async ({ auth }) => listAdminEvents(auth),
+  adminWhatsAppStatus: async ({ auth }) => {
+    if (auth?.user?.role !== "admin") {
+      return { success: false, code: "ADMIN_REQUIRED", error: "Недостаточно прав администратора" };
+    }
+    return whatsapp.status();
+  },
+  adminWhatsAppConnect: async ({ auth }) => {
+    if (auth?.user?.role !== "admin") {
+      return { success: false, code: "ADMIN_REQUIRED", error: "Недостаточно прав администратора" };
+    }
+    whatsapp.start();
+    return whatsapp.status();
+  },
+  openGuestLoginSupport: async ({ data }) => guestSupportAsync(data, "open"),
+  listGuestLoginSupport: async ({ data }) => guestSupportAsync(data, "list"),
+  sendGuestLoginSupport: async ({ data }) => guestSupportAsync(data, "send"),
   requestSmsCode: async ({ data }) => requestSmsCode(data),
   verifySmsCode: async ({ data }) => verifySmsCode(data),
   createSmsSession: async ({ data }) => createSmsSession(data),
@@ -255,6 +275,8 @@ const publicAuthRateLimitedCalls = new Set([
   "passwordLogin",
   "registerWithPassword",
   "lookupUserByPhone",
+  "openGuestLoginSupport",
+  "sendGuestLoginSupport",
   "requestSmsCode",
   "verifySmsCode",
   "createSmsSession",

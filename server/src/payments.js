@@ -1,3 +1,4 @@
+const { queueAdminEventInStore } = require("./admin_events");
 const { moneyStatsScope } = require("./store/scopes");
 const { withStoreAsync, readStoreAsync, newId } = require("./store");
 const { asDate, asNumber, normalizePhone, normalizeString } = require("./utils/values");
@@ -359,6 +360,8 @@ async function createDriverTopUpPaymentInStore(store, data, auth, amount, req, p
     balanceBefore: asNumber(user.balance) || 0,
     balanceAfter: asNumber(user.balance) || 0,
   });
+  queueAdminEventInStore(store, "PAYMENT_CREATED", "Запрос на оплату",
+    `${payment.amount} ₸ · ${payment.paymentId}`, `payment_created:${payment.id}`);
   return {
     success: true,
     code: "PAYMENT_CREATED",
@@ -396,6 +399,8 @@ function applySuccessfulPayment(store, payment, { source = "status" } = {}) {
     balanceBefore: before,
     balanceAfter: user.balance,
   });
+  queueAdminEventInStore(store, "PAYMENT_RECEIVED", "Оплата получена",
+    `${payment.amount} ₸ · ${payment.paymentId}`, `payment_received:${payment.id}`);
   return { success: true, alreadyApplied: false, user };
 }
 
@@ -527,6 +532,8 @@ function failDriverTopUpPaymentInStore(store, data) {
     balanceBefore: null,
     balanceAfter: null,
   });
+  queueAdminEventInStore(store, "PAYMENT_CANCELLED", "Оплата отменена или отклонена",
+    `${payment.amount} ₸ · ${payment.paymentId}`, `payment_cancelled:${payment.id}`);
   return {
     success: true,
     code: "PAYMENT_FAILED",

@@ -633,7 +633,7 @@ async function runPreflight({
   );
   addCheck(
     checks,
-    ["disabled", "local", "console", "dev", "http"].includes(smsProvider),
+    ["disabled", "local", "console", "dev", "http", "whatsapp"].includes(smsProvider),
     "MTAXI_SMS_PROVIDER",
     "SMS provider is known",
   );

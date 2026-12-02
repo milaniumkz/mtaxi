@@ -1,7 +1,7 @@
 const { runMaintenanceTasksInternalAsync } = require("./maintenance");
 
 function maintenanceIntervalMsForEnv(env = process.env) {
-  const raw = Number(env.MTAXI_MAINTENANCE_INTERVAL_SEC || 0);
+  const raw = Number(env.MTAXI_MAINTENANCE_INTERVAL_SEC || (env.MTAXI_SMS_PROVIDER === "whatsapp" ? 5 : 0));
   if (!Number.isFinite(raw) || raw <= 0) {
     return 0;
   }

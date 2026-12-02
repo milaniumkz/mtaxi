@@ -1,3 +1,4 @@
+const { queueAdminEventInStore } = require("./admin_events");
 const { withStoreAsync, newId } = require("./store");
 const { preferencesScope } = require("./store/scopes");
 const { asNumber, normalizePhone, normalizeString } = require("./utils/values");
@@ -109,6 +110,7 @@ function savePassengerProfileInStore(store, data, auth) {
   if (!user) {
     return { success: false, code: "USER_NOT_FOUND", error: "Пользователь не найден" };
   }
+  const newPassenger = user.profileCompleted !== true;
   const displayName = normalizeString(data.displayName);
   const name = splitName(displayName);
   user.displayName = displayName;
@@ -127,6 +129,10 @@ function savePassengerProfileInStore(store, data, auth) {
   user.profileCompleted = true;
   user.registrationDraft = false;
   user.updatedAt = new Date().toISOString();
+  if (newPassenger) {
+    queueAdminEventInStore(store, "PASSENGER_REGISTERED", "Новый пассажир",
+      displayName, `passenger-registered:${user.id}`);
+  }
   return {
     success: true,
     code: "PASSENGER_PROFILE_SAVED",
@@ -141,6 +147,7 @@ function saveDriverProfileInStore(store, data, auth) {
   if (!user) {
     return { success: false, code: "USER_NOT_FOUND", error: "Пользователь не найден" };
   }
+  const newDriver = user.isDriver !== true;
   const firstName = normalizeString(data.firstName);
   const lastName = normalizeString(data.lastName);
   const displayName = normalizeString(data.displayName || `${firstName} ${lastName}`);
@@ -167,6 +174,10 @@ function saveDriverProfileInStore(store, data, auth) {
   user.color = normalizeString(data.color);
   user.gosNomer = normalizeString(data.gosNomer);
   user.updatedAt = new Date().toISOString();
+  if (newDriver) {
+    queueAdminEventInStore(store, "DRIVER_REGISTERED", "Новый водитель",
+      displayName, `driver-registered:${user.id}`);
+  }
   return {
     success: true,
     code: "DRIVER_PROFILE_SUBMITTED",

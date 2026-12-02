@@ -516,3 +516,24 @@ Runtime-настройки приложения читаются через `get
 Журнал действий администратора при `MTAXI_BACKEND_URL` читается через `adminListAuditLogs`. Раздел `auditLogs` в Flutter админке использует этот endpoint. Записи создаются backend-операциями и сортируются свежие сверху.
 
 Если клиент вызовет endpoint, которого нет в `server/src/call_router.js`, backend вернет `NOT_IMPLEMENTED`. Рабочие экраны приложения и админки должны использовать только перенесенные backend endpoint-ы, без Firebase data/auth fallback.
+
+## Вход через WhatsApp Business
+
+Установите зависимости с `PUPPETEER_SKIP_DOWNLOAD=true npm ci` и укажите системный
+Chromium в `MTAXI_WHATSAPP_CHROME`. Задайте на backend
+`MTAXI_SMS_PROVIDER=whatsapp` и отдельный постоянный каталог
+`MTAXI_WHATSAPP_SESSION_DIR`. В production Compose каталог сессии уже подключён
+как отдельный volume. Для запуска Chromium внутри штатного контейнера с root
+задайте `MTAXI_WHATSAPP_NO_SANDBOX=true`.
+
+Войдите в админку с паролем и откройте **WhatsApp Business**. В WhatsApp Business
+на телефоне выберите **Связанные устройства → Привязка устройства** и
+отсканируйте QR. После статуса «WhatsApp подключён» пассажиры и водители входят
+по коду из WhatsApp. При обрыве соединения в том же разделе можно запустить
+подключение снова. Сессия относится к этому экземпляру backend. Запускайте
+один экземпляр Chromium на каталог сессии.
+
+Для быстрых push-уведомлений задайте `MTAXI_MAINTENANCE_INTERVAL_SEC=5`,
+настройте FCM и разрешите уведомления на устройстве администратора. На открытом
+дашборде последние события доступны по значку колокольчика. Обращения после
+ошибки отправки кода поступают в **Чаты поддержки**.

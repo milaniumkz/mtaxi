@@ -1,4 +1,5 @@
 const { reservePassengerBonus, refundPassengerBonus, settlePassengerBonus } = require('./passenger_bonuses');
+const { queueAdminEventInStore } = require("./admin_events");
 const { readStoreAsync, withStoreAsync, newId } = require("./store");
 const { asNumber, normalizePhone, normalizeString } = require("./utils/values");
 const { publicUser } = require("./users");
@@ -426,6 +427,8 @@ function adminCreateDriverInStore(store, data, auth) {
   store.users.push(user);
   if (user.statusDriver === 'approved') grantWelcomeBonus(store, user);
   addAudit(store, auth, "adminCreateDriver", userPath(user), null, { ...user });
+  queueAdminEventInStore(store, "DRIVER_REGISTERED", "Новый водитель",
+    user.displayName, `driver-registered:${user.id}`);
   return { success: true, code: "DRIVER_CREATED", user: publicUser(user), userDocPath: userPath(user) };
 }
 
@@ -483,6 +486,8 @@ function adminCreatePassengerInStore(store, data, auth) {
   }
   store.users.push(user);
   addAudit(store, auth, "adminCreatePassenger", userPath(user), null, { ...user });
+  queueAdminEventInStore(store, "PASSENGER_REGISTERED", "Новый пассажир",
+    user.displayName, `passenger-registered:${user.id}`);
   return { success: true, code: "PASSENGER_CREATED", user: publicUser(user), userDocPath: userPath(user) };
 }
 
