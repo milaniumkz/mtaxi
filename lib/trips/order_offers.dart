@@ -154,8 +154,11 @@ class _PassengerOffersState extends State<PassengerOffers> {
       if (!mounted || generation != _generation) return;
       if (result['success'] == true) _decided.add(id);
       if (result['success'] != true)
-        _showDecisionError(result['error']?.toString() ??
-            'Предложение больше недоступно. Обновите заказ.');
+        _showDecisionError(result['code'] == 'INSUFFICIENT_DRIVER_BALANCE' ||
+                result['code'] == 'DRIVER_MINIMUM_BALANCE'
+            ? 'Предложение больше недоступно. Выберите другое.'
+            : result['error']?.toString() ??
+                'Предложение больше недоступно. Обновите заказ.');
     } catch (_) {
       if (mounted && generation == _generation)
         _showDecisionError(

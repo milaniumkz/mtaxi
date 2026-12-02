@@ -1,7 +1,8 @@
+const { enforceDriverMinimumBalance } = require("./driver_availability");
 const { reservePassengerBonus, refundPassengerBonus, settlePassengerBonus } = require('./passenger_bonuses');
 const { queueAdminEventInStore } = require("./admin_events");
 const { readStoreAsync, withStoreAsync, newId } = require("./store");
-const { asNumber, normalizePhone, normalizeString } = require("./utils/values");
+const { asDate, dateInRange, asNumber, normalizePhone, normalizeString } = require("./utils/values");
 const { publicUser } = require("./users");
 const { addLedger } = require("./payments");
 const { setUserPassword } = require("./passwords");
@@ -155,6 +156,7 @@ function clearOrderRefs(store, order, { refundCommission = false } = {}) {
           userId: driver.id,
           orderId: order.id,
           amount: refund,
+          cashAmount: (asNumber(driver.balance) || 0) - cashBefore,
           balanceBefore: cashBefore,
           balanceAfter: driver.balance,
         });
@@ -193,6 +195,32 @@ function syncOrderRefsForStatus(store, order) {
   }
 }
 
+async function adminEndUserSessionsAsync(data = {}, auth) {
+  const authError = requireAdmin(auth);
+  if (authError) return authError;
+  return withStoreAsync((store) => {
+    const user = findUser(store, data.userDocPath);
+    if (!user) return { success: false, code: "USER_NOT_FOUND", error: "Пользователь не найден" };
+    if (user.role === "admin" || user.isAdmin === true || user.id === auth.user.id) {
+      return { success: false, code: "SESSION_ACTION_DENIED", error: "Нельзя завершать сеансы администратора здесь" };
+    }
+    user.authVersion = newId("auth");
+    if (user.isDriver === true) {
+      user.driverOnLine = false;
+      if (user.roleState === "DRIVER_ONLINE") user.roleState = "DRIVER_OFFLINE";
+    }
+    const now = new Date().toISOString();
+    for (const token of store.fcmTokens || []) {
+      if (token.userId === user.id) {
+        token.disabled = true;
+        token.updatedAt = now;
+      }
+    }
+    addAudit(store, auth, "adminEndUserSessions", userPath(user), null, { endedAt: now });
+    return { success: true, code: "USER_SESSIONS_ENDED" };
+  });
+}
+
 async function adminUpdateUserDocumentAsync(data = {}, auth) {
   const authError = requireAdmin(auth);
   if (authError) return authError;
@@ -213,6 +241,7 @@ function adminUpdateUserDocumentInStore(store, data = {}, auth) {
   delete fields.passwordUpdatedAt;
   delete fields.authVersion;
   applyFields(user, fields);
+  enforceDriverMinimumBalance(user);
   if (password) {
     setUserPassword(user, password);
     user.authVersion = newId("auth");
@@ -289,7 +318,10 @@ function adminListUsersInStore(store, data = {}) {
   const query = normalizeString(data.query).toLowerCase();
   const roleFilter = normalizeString(data.role).toLowerCase();
   const limit = Math.min(Math.max(Number(data.limit) || 100, 1), 500);
+  const from = asDate(data.from);
+  const to = asDate(data.to);
   const users = [...(store.users || [])]
+    .filter((user) => dateInRange(user.createdAt, from, to))
     .filter((user) => {
       if (roleFilter === "admin" && user.role !== "admin") return false;
       if (roleFilter === "driver" && user.isDriver !== true) return false;
@@ -307,7 +339,12 @@ function adminListUsersInStore(store, data = {}) {
         user.statusDriver,
         user.driverRegistrationStatus,
       ].map(normalizeString).join(" ").toLowerCase();
-      return haystack.includes(query);
+      const digits = query.replace(/\D/g, "");
+      const phone = normalizeString(user.phone).replace(/\D/g, "");
+      return query.split(/\s+/).every((part) => haystack.includes(part)) ||
+        (digits.length >= 4 && /^[+\d\s()-]+$/.test(query) &&
+          (phone.includes(digits) || (digits.length === 11 && phone.endsWith(digits.slice(1)))));
+
     })
     .sort((a, b) => {
       const aName = normalizeString(a.displayName || a.phone || a.id);
@@ -617,6 +654,7 @@ function adminTopUpDriverBalanceInStore(store, data, auth) {
   const before = { ...user };
   const balanceBefore = asNumber(user.balance) || 0;
   user.balance = targetBalance;
+  enforceDriverMinimumBalance(user);
   user.updatedAt = new Date().toISOString();
   addAudit(store, auth, "adminTopUpDriverBalance", userPath(user), before, { ...user }, { targetBalance });
   addLedger(store, {
@@ -1065,6 +1103,7 @@ module.exports = {
   adminCreatePassengerAsync,
   adminSavePolitikaAsync,
   adminListUsersAsync,
+  adminEndUserSessionsAsync,
   adminListAuditLogsAsync,
   adminUpdateUserDocumentAsync,
   approveVehiclePhotoDeletionAsync,

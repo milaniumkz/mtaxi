@@ -13,6 +13,7 @@ const { createDriverWithdrawalAsync, createDriverTopUpPaymentAsync,
   getDriverTopUpPaymentStatusAsync, confirmDriverTopUpPaymentAsync,
   adminListPaymentsAsync, adminMarkKaspiInvoiceSentAsync, failDriverTopUpPaymentAsync } = require('../src/payments');
 const { getSessionBootstrapAsync } = require('../src/session');
+const { updateUserPreferencesAsync } = require('../src/users');
 const { updateRuntimeSettingsAsync } = require('../src/settings');
 test.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
@@ -26,11 +27,12 @@ test('approved driver receives one welcome reward, earns daily reward and cannot
   await withStoreAsync(async store => {
     const user = store.users.find(user => user.id === driver.id);
     user.statusDriver = 'pending';
-    user.balance = 0;
+    user.balance = 100;
   });
   const data = { userDocPath: `users/${driver.id}` };
   assert.equal((await approveDriverAsync(data, adminAuth)).user.bonusBalance, 1000);
   assert.equal((await approveDriverAsync(data, adminAuth)).user.bonusBalance, 1000);
+  assert.equal((await updateUserPreferencesAsync({ targetRoleState: 'DRIVER_ONLINE' }, driverAuth)).success, true);
   const approvals = (await readStoreAsync()).notifications.filter(n => n.type === 'DRIVER_APPROVED');
   assert.equal(approvals.length, 1);
   assert.deepEqual(approvals[0].targetUserIds, [driver.id]);
@@ -46,9 +48,9 @@ test('approved driver receives one welcome reward, earns daily reward and cannot
   assert.equal(session.driverBonus.completedOrders, 10);
   assert.equal(session.driverBonus.awarded, true);
   assert.equal(session.driverBonus.balance, 1500);
-  assert.equal(session.user.balance, 0);
+  assert.equal(session.user.balance, 100);
   assert.equal((await advanceDriverOrderStatusAsync({ orderId: 'bonus-order-9', nextStatus: 5 }, driverAuth)).success, false);
-  const withdrawal = await createDriverWithdrawalAsync({ amount: 100, cardNumber: '4400123456789012' }, driverAuth);
+  const withdrawal = await createDriverWithdrawalAsync({ amount: 101, cardNumber: '4400123456789012' }, driverAuth);
   assert.equal(withdrawal.code, 'BALANCE_NOT_ENOUGH');
   assert.equal((await updateRuntimeSettingsAsync({ fields: { driverBonusEnabled: false } }, driverAuth)).code, 'ADMIN_REQUIRED');
   assert.equal((await updateRuntimeSettingsAsync({ fields: { driverBonusEnabled: false } }, adminAuth)).success, true);
@@ -66,7 +68,7 @@ test('approved driver receives one welcome reward, earns daily reward and cannot
     assert.equal(result.success, true);
     const after = await getSessionBootstrapAsync({}, driverAuth);
     assert.equal(after.driverBonus.balance, 1500);
-    assert.equal(after.user.balance, 0);
+    assert.equal(after.user.balance, 100);
   }
 });
 

@@ -97,8 +97,12 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
   Duration get _pendingOrderTtl =>
       Duration(minutes: _runtimeSettings.orderPendingTtlMin);
 
-  double get _driverMinBalanceToTakeOrder =>
-      _runtimeSettings.driverMinBalanceToTakeOrder;
+  static const double _minimumDriverBalance = 100;
+  bool get _hasMinimumDriverBalance =>
+      (currentUserDocument?.balance ?? 0) >= _minimumDriverBalance;
+  bool get _isOnline =>
+      currentUserDocument?.snapshotData['driverOnLine'] == true &&
+      _hasMinimumDriverBalance;
 
   DocumentReference? _authDriverDocRef() {
     final authUid = currentUserUid.trim();
@@ -982,10 +986,10 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
   Future<void> _toggleAvailability() async {
     if (_availabilityBusy) return;
     setState(() => _availabilityBusy = true);
-    final online = currentUserDocument?.snapshotData['driverOnLine'] == true;
+    final online = _isOnline;
     try {
       bool notifications = true;
-      if (!online) {
+      if (!online && _hasMinimumDriverBalance) {
         notifications = await enableDriverOrderNotifications();
         await _resolveLocation();
       }
@@ -1000,10 +1004,18 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
             'timestamp': _gpsTimestamp?.toUtc().toIso8601String(),
           },
       });
-      if (r['success'] != true)
+      if (r['success'] != true) {
+        if (r['code'] == 'DRIVER_MINIMUM_BALANCE' && r['user'] is Map) {
+          currentUserDocument =
+              await applyBackendUserResponse(r) ??
+                  currentUserDocument;
+          UserModeResolver.setTransientRoleState('DRIVER_OFFLINE');
+          FFAppState().update(() {});
+        }
         throw StateError(
           r['error']?.toString() ?? 'Не удалось изменить статус',
         );
+      }
       currentUserDocument =
           await applyBackendUserResponse(r) ?? currentUserDocument;
       UserModeResolver.setTransientRoleState(
@@ -1041,7 +1053,7 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
   }
 
   Widget _driverFeedShell(Widget child) {
-    final online = currentUserDocument?.snapshotData['driverOnLine'] == true;
+    final online = _isOnline;
     String tr(String ru, String kk) =>
         FFLocalizations.of(context).getVariableText(ruText: ru, kkText: kk);
     return Column(
@@ -1394,9 +1406,7 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                         order.reference.id,
                       ),
                     );
-                    if (currentUserDocument?.snapshotData['driverOnLine'] ==
-                            true &&
-                        currentUserLocationValue != null) {
+                    if (_isOnline && currentUserLocationValue != null) {
                       for (final order in displayOrders) {
                         final point = order.otCoords;
                         if (point == null ||
@@ -1429,10 +1439,7 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                         }
                       }
                     }
-                    if (_soundEnabledUi &&
-                        kIsWeb &&
-                        currentUserDocument?.snapshotData['driverOnLine'] ==
-                            true) {
+                    if (_soundEnabledUi && kIsWeb && _isOnline) {
                       _playNewOrderSounds(
                         displayOrders
                             .where(
@@ -1546,19 +1553,7 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                     hoverColor: Colors.transparent,
                                     highlightColor: Colors.transparent,
                                     onTap: () async {
-                                      final isVip =
-                                          (currentUserDocument
-                                                  ?.snapshotData['vip']
-                                              as bool?) ??
-                                          false;
-                                      if (!isVip &&
-                                          ((currentUserDocument?.balance ?? 0) +
-                                                  ((currentUserDocument
-                                                                  ?.snapshotData['bonusBalance']
-                                                              as num?)
-                                                          ?.toDouble() ??
-                                                      0)) <
-                                              _driverMinBalanceToTakeOrder) {
+                                      if (!_hasMinimumDriverBalance) {
                                         ScaffoldMessenger.of(
                                           context,
                                         ).showSnackBar(

@@ -1,5 +1,5 @@
 name: Deploy web and backend without APK
-# Deploy driver order fixes with compatibility for legacy driver availability records.
+# Release the driver availability, Android order and administration updates.
 on:
   push:
     branches: [codex/full-audit-20261023]

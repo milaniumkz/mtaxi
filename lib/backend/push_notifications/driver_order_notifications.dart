@@ -317,9 +317,7 @@ class _DriverOrderPopupState extends State<DriverOrderPopup> {
       await _close();
       return;
     }
-    _expiry = Timer(time, () {
-      if (!_busy) unawaited(_close());
-    });
+    _expiry = Timer(time, () => unawaited(_close()));
   }
 
   Future<void> _close() async {
@@ -337,7 +335,7 @@ class _DriverOrderPopupState extends State<DriverOrderPopup> {
         });
       if (await FlutterOverlayWindow.isActive())
         await FlutterOverlayWindow.closeOverlay();
-    } else if (mounted) {
+    } else if (mounted && ModalRoute.of(context)?.isCurrent == true) {
       Navigator.of(context).pop();
     }
   }
@@ -356,18 +354,14 @@ class _DriverOrderPopupState extends State<DriverOrderPopup> {
       await preferences.reload();
       if ((await getStoredBackendAccessToken()).isEmpty)
         throw StateError('Войдите в приложение, чтобы взять заказ.');
-      final session = await makeCloudCall('getSessionBootstrap', {});
-      final driver = session['user'];
-      if (driver is! Map ||
-          driver['id'] != d['driverUserId'] ||
-          driver['roleState'] == 'PASSENGER' ||
-          driver['driverOnLine'] != true ||
-          driver['statusDriver'] != 'approved' ||
-          driver['blocked'] == true)
-        throw StateError('Сначала выйдите на линию в приложении.');
       final r = await makeCloudCall(
-          extra == null ? 'acceptOrder' : 'submitOrderOffer',
-          {'orderDocPath': path, if (extra != null) 'price': base + extra});
+        extra == null ? 'acceptOrder' : 'submitOrderOffer',
+        {
+          'orderDocPath': path,
+          'expectedDriverId': d['driverUserId'],
+          if (extra != null) 'price': base + extra,
+        },
+      );
       if (r['success'] != true)
         throw StateError(r['error']?.toString() ?? 'Заказ больше недоступен');
       final action = {
@@ -378,15 +372,14 @@ class _DriverOrderPopupState extends State<DriverOrderPopup> {
       };
       if (widget.overlay) {
         await preferences.setString(_actionKey, jsonEncode(action));
-        _expiry?.cancel();
-        _actionSubmitted = true;
-        await _openAppFromOverlay();
+        if (identical(_data, d)) _actionSubmitted = true;
+        await _openAppFromOverlay(order: d);
       } else {
         await _close();
         await _openAction(action);
       }
     } catch (e) {
-      if (mounted)
+      if (mounted && identical(_data, d))
         setState(() {
           _busy = false;
           _error = e is StateError
@@ -396,8 +389,11 @@ class _DriverOrderPopupState extends State<DriverOrderPopup> {
     }
   }
 
-  Future<void> _openAppFromOverlay() async {
-    if (mounted) setState(() => _busy = true);
+  Future<void> _openAppFromOverlay({Map<String, dynamic>? order}) async {
+    final popupOrder = order ?? _data;
+    if (mounted && identical(_data, popupOrder)) {
+      setState(() => _busy = true);
+    }
     try {
       await const AndroidIntent(
         action: 'android.intent.action.MAIN',
@@ -405,9 +401,9 @@ class _DriverOrderPopupState extends State<DriverOrderPopup> {
         componentName: 'com.milanium.mtaxi.MainActivity',
         flags: [Flag.FLAG_ACTIVITY_NEW_TASK, Flag.FLAG_ACTIVITY_SINGLE_TOP],
       ).launch();
-      await _close();
+      if (identical(_data, popupOrder)) await _close();
     } catch (_) {
-      if (mounted) {
+      if (mounted && identical(_data, popupOrder)) {
         setState(() {
           _busy = false;
           _error = 'Откройте MTaxi, чтобы увидеть статус заказа.';

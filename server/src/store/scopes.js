@@ -58,7 +58,7 @@ function financialOrderScope(orderId = '', actorId = '', offerId = '') {
     notification_deliveries:filter("notification_id IN (SELECT id FROM notifications WHERE data->>'orderId'=$1)",orderId),
   }};
 }
-function moneyStatsScope() {
-  return {tables:{users:true,ledger:true,payments:true,withdrawals:true}};
+function moneyStatsScope(includeOrders = false) {
+  return {tables:{users:true,ledger:true,payments:true,withdrawals:true,...(includeOrders ? {orders:true} : {})}};
 }
 module.exports = {sessionScope,preferencesScope,orderScope,trackingScope,historyScope,feedScope,offerReadScope,financialOrderScope,moneyStatsScope};

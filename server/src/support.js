@@ -209,6 +209,9 @@ function sendSupportChatMessageInStore(store, data, auth, { text, imageUrl }) {
     chat.unreadForUser = (chat.unreadForUser || 0) + 1;
   } else {
     chat.unreadForAdmin = (chat.unreadForAdmin || 0) + 1;
+    queueAdminEventInStore(store, "SUPPORT_MESSAGE", "Новое сообщение в поддержке",
+      user.displayName || user.phone || "Пользователь MTaxi",
+      `support-message:${message.id}`, "adminSupportChats");
   }
   return {
     success: true,

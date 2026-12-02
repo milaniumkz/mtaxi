@@ -404,7 +404,10 @@ test('concurrent acceptances assign one driver and charge only one commission', 
 test('insufficient driver commission rolls back a repriced reservation',async()=>{
  const o=await make({paymentMode:'wallet',usePassengerBonuses:true});const r=await offer({...args(o),price:700},auth(d));
  await write(s=>{u(s,'d').balance=0;u(s,'d').bonusBalance=0;});const before=await read();
- assert.equal((await respond({...args(o),offerId:r.offer.id,accept:true},auth(p))).code,'INSUFFICIENT_DRIVER_BALANCE');
+ const result = await respond({...args(o),offerId:r.offer.id,accept:true},auth(p));
+ assert.equal(result.code,'OFFER_UNAVAILABLE');
+ assert.equal(result.requiredBalance, undefined);
+ assert.equal(result.balance, undefined);
  const after=await read();assert.equal(u(after,'p').balance,u(before,'p').balance);assert.equal(after.orders[0].price,500);assert.deepEqual(after.ledger,before.ledger);
 });
 
@@ -519,4 +522,90 @@ test("a new session goes offline unless the driver has an assigned trip", async 
   assert.equal((await accept(args(order), auth(d))).accepted, true);
   const resuming = await preferences({ resetDriverAvailabilityOnEntry: true }, auth(d));
   assert.equal(resuming.user.roleState, "DRIVER_ON_TRIP");
+});
+
+
+test("cash balance below 100 removes driver availability and blocks orders until top-up", async () => {
+  const order = await make({ price: 600 });
+  await write((s) => Object.assign(u(s, d.id), {
+    balance: 53, bonusBalance: 1000, driverOnLine: true, roleState: "DRIVER_ONLINE",
+  }));
+  assert.equal((await preferences({ targetRoleState: "DRIVER_ONLINE" }, auth(d))).code,
+    "DRIVER_MINIMUM_BALANCE");
+  let driver = u(await read(), d.id);
+  assert.equal(driver.driverOnLine, false);
+  assert.equal(driver.roleState, "DRIVER_OFFLINE");
+  assert.deepEqual((await available({}, auth(d))).orders, []);
+  assert.equal((await accept(args(order), auth(d))).code, "DRIVER_MINIMUM_BALANCE");
+  assert.equal((await offer({ ...args(order), price: 900 }, auth(d))).success, false);
+  const payment = await driverTopup({ amount: 500, method: "kaspi_manual",
+    kaspiPhone: "87011234567", idempotencyKey: "availability-topup" }, auth(d));
+  assert.equal((await confirm({ paymentId: payment.paymentId }, auth(a))).success, true);
+  driver = u(await read(), d.id);
+  assert.equal(driver.balance, 553);
+  assert.equal(driver.driverOnLine, false);
+  assert.equal((await preferences({ targetRoleState: "DRIVER_ONLINE" }, auth(d))).success, true);
+  assert.equal((await accept(args(order), auth(d))).accepted, true);
+});
+
+test("commission can take a driver off duty while the assigned trip continues", async () => {
+  await write((s) => Object.assign(u(s, d.id), {
+    balance: 100, bonusBalance: 0, driverOnLine: true, roleState: "DRIVER_ONLINE",
+  }));
+  const order = await make({ price: 600 });
+  assert.equal((await offer({ ...args(order), price: 1100 }, auth(d))).code,
+    "INSUFFICIENT_DRIVER_BALANCE");
+  assert.equal((await accept(args(order), auth(d))).accepted, true);
+  const driver = u(await read(), d.id);
+  assert.equal(driver.driverOnLine, false);
+  assert.equal(driver.roleState, "DRIVER_ON_TRIP");
+  await finish(order);
+  assert.equal(u(await read(), d.id).roleState, "DRIVER_OFFLINE");
+});
+
+test("admin dashboard counts monetary commission and only commission refunds in range", async () => {
+  const { getMoneyStatsAsync } = require("../src/payments");
+  const day = "2026-12-01T08:00:00.000Z";
+  await write((s) => {
+    u(s, p.id).createdAt = day;
+    u(s, d.id).createdAt = day;
+    s.ledger = [
+      { id: "money-charge", type: "order_commission", amount: 100, cashAmount: 40, createdAt: day },
+      { id: "bonus-charge", type: "order_commission", amount: 60, cashAmount: 0, createdAt: day },
+      { id: "legacy-cash", type: "order_commission", amount: 50, balanceBefore: 100, balanceAfter: 80, createdAt: day },
+      { id: "money-refund", type: "order_commission_refund", amount: 80, balanceBefore: 50, balanceAfter: 65, createdAt: day },
+      { id: "passenger-refund", type: "passenger_trip_refund", amount: 200, cashAmount: 200, createdAt: day },
+      { id: "top-up", type: "driver_top_up", amount: 1000, createdAt: day },
+      { id: "out-of-range", type: "order_commission", amount: 1000, cashAmount: 1000, createdAt: "2026-11-30T08:00:00.000Z" },
+    ].map((entry) => ({ ...entry, userId: d.id }));
+  });
+  const dates = { from: "2026-11-30T19:00:00Z", to: "2026-12-01T18:59:59.999Z" };
+  const result = await getMoneyStatsAsync({ ...dates, summaryOnly: true }, auth(a));
+  assert.equal(result.totals.cashCommissionCharged, 60);
+  assert.equal(result.totals.cashCommissionRefunded, 15);
+  assert.equal(result.totals.netCashCommission, 45);
+  assert.equal(result.totals.topUps, 1000);
+  assert.equal(result.dashboard.newDrivers, 1);
+  assert.equal(result.dashboard.newPassengers, 1);
+  assert.equal(result.ledger, undefined);
+  assert.equal((await getMoneyStatsAsync(dates, auth(p))).success, false);
+});
+
+test("administrator can end driver sessions without cancelling an active order", async () => {
+  const { adminEndUserSessionsAsync, adminListUsersAsync } = require("../src/admin");
+  await preferences({ targetRoleState: "DRIVER_ONLINE" }, auth(d));
+  const order = await make();
+  assert.equal((await accept(args(order), auth(d))).accepted, true);
+  const input = { userDocPath: `users/${d.id}` };
+  assert.equal((await adminEndUserSessionsAsync(input, auth(p))).success, false);
+  assert.equal((await adminEndUserSessionsAsync(input, auth(a))).success, true);
+  const snapshot = await read();
+  const driver = u(snapshot, d.id);
+  assert.ok(driver.authVersion);
+  assert.equal(driver.driverOnLine, false);
+  assert.equal(driver.roleState, "DRIVER_ON_TRIP");
+  assert.ok(driver.activeDriverOrderId);
+  assert.equal(snapshot.auditLogs.at(-1).action, "adminEndUserSessions");
+  const found = await adminListUsersAsync({ query: "8 (701) 000-01-02", role: "driver" }, auth(a));
+  assert.equal(found.users[0].id, d.id);
 });

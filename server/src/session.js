@@ -1,3 +1,4 @@
+const { enforceDriverMinimumBalance } = require("./driver_availability");
 const { isDeepStrictEqual } = require("node:util");
 const { withStoreAsync, readStoreAsync } = require("./store");
 const { sessionScope } = require("./store/scopes");
@@ -37,6 +38,7 @@ function buildSessionBootstrap(store, authUser) {
     };
   }
 
+  enforceDriverMinimumBalance(user);
   const passengerOrder = store.orders.find(
     (order) => order.id === user.activePassengerOrderId && isActiveOrder(order),
   );

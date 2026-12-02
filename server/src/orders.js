@@ -1,7 +1,8 @@
+const { hasMinimumDriverBalance, isDriverOffDuty, enforceDriverMinimumBalance, driverMinimumBalanceError } = require("./driver_availability");
 const { reservePassengerBonus, refundPassengerBonus, settlePassengerBonus } = require('./passenger_bonuses');
 const { readStoreAsync, withStoreAsync, newId } = require("./store");
 const { orderScope, feedScope, historyScope, financialOrderScope } = require("./store/scopes");
-const { asDate, asNumber, normalizePhone, normalizeString } = require("./utils/values");
+const { asDate, dateInRange, asNumber, normalizePhone, normalizeString } = require("./utils/values");
 const { addLedger } = require("./payments");
 const { queueOrderPushEventInStore } = require("./push");
 const { requireAdmin } = require("./admin");
@@ -292,6 +293,7 @@ function createPassengerOrderInStore(store, data, auth, { type, from, to, city }
   order.paymentMode = data.paymentMode === 'wallet' ? 'wallet' : 'cash';
   const paymentError = reservePassengerBonus(store, order, user, data.usePassengerBonuses === true);
   if (paymentError) return paymentError;
+  enforceDriverMinimumBalance(user);
   order.cashToDriver ??= order.price;
   store.orders.push(order);
   user.activePassengerOrderId = order.id;
@@ -484,7 +486,7 @@ function compactOrder(order) {
 
 function canDriverSeeOrder(order, driver, { driverPoint = null, radiusKm = 10, passenger = null } = {}) {
   if (!order || Number(order.status) !== ORDER_STATUS.OPEN || normalizeString(order.driverId)) return false;
-  if (!driver || order.userId === driver.id || driver.roleState === "PASSENGER" || driver.isDriver !== true || normalizeString(driver.statusDriver).toLowerCase() !== "approved") {
+  if (!driver || !hasMinimumDriverBalance(driver) || driver.blocked || order.userId === driver.id || isDriverOffDuty(driver) || driver.isDriver !== true || normalizeString(driver.statusDriver).toLowerCase() !== "approved") {
     return false;
   }
   const orderPoints = [
@@ -578,8 +580,11 @@ async function adminListOrdersAsync(data = {}, auth) {
   const driverId = docId(data.driverDocPath || data.driverId);
   const query = normalizeString(data.query).toLowerCase();
   const limit = Math.max(1, Math.min(500, Math.trunc(asNumber(data.limit) || 200)));
+  const from = asDate(data.from);
+  const to = asDate(data.to);
   return readStoreAsync({tables:{orders:true}}).then(async (store) => {
     const orders = store.orders
+      .filter((order) => dateInRange(order.createdAt ?? order.date, from, to))
       .filter((order) => statusFilter == null || Number(order.status) === statusFilter)
       .filter((order) => !userId || order.userId === userId)
       .filter((order) => !driverId || order.driverId === driverId)
@@ -724,6 +729,9 @@ async function acceptOrderAsync(data = {}, auth) {
   if (!auth?.user) {
     return { success: false, accepted: false, code: "UNAUTHENTICATED", error: "Пользователь не авторизован" };
   }
+  if (data.expectedDriverId && data.expectedDriverId !== auth.user.id) {
+    return { success: false, accepted: false, code: "DRIVER_CHANGED", error: "Заказ был показан другому аккаунту" };
+  }
   const orderId = docId(data.orderDocPath || data.orderId);
   if (!orderId) {
     return { success: false, accepted: false, code: "ORDER_NOT_FOUND", error: "Заказ не найден" };
@@ -764,7 +772,11 @@ function acceptOrderInStore(store, auth, orderId) {
   }
 
   if (order.userId === driver.id) return { success: false, code: "OWN_ORDER_FORBIDDEN", error: "Нельзя принять собственный заказ" };
-  if (driver.roleState === "PASSENGER") {
+  if (!hasMinimumDriverBalance(driver)) {
+    enforceDriverMinimumBalance(driver);
+    return { ...driverMinimumBalanceError(), accepted: false };
+  }
+  if (isDriverOffDuty(driver)) {
     return { success: false, accepted: false, code: "DRIVER_OFFLINE", error: "Сначала выйдите на линию" };
   }
   const isVipDriver = driver.vip === true;
@@ -781,6 +793,7 @@ function acceptOrderInStore(store, auth, orderId) {
     };
   }
 
+  enforceDriverMinimumBalance(driver);
   driver.activeDriverOrderId = order.id;
   driver.hasActiveDriverOrder = true;
   driver.roleState = "DRIVER_ON_TRIP";
@@ -878,6 +891,7 @@ function cancelPassengerOrderInStore(store, auth, orderId) {
         userId: driver.id,
         orderId: order.id,
         amount: refund,
+        cashAmount: (asNumber(driver.balance) || 0) - before,
         balanceBefore: before,
         balanceAfter: driver.balance,
       });
@@ -1028,6 +1042,7 @@ module.exports = {
   expireStalePendingOrdersAsync,
   acceptOrderAsync,
   acceptOrderInStore,
+  requiredDriverBalance,
   cancelPassengerOrderAsync,
   advanceDriverOrderStatusAsync,
   advanceDriverOrderStatusInStore,

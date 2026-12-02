@@ -8,8 +8,8 @@ function queueAdminEventInStore(store, type, title, body, dedupeKey, page = "adm
   // Push also uses the admin and payment modules.
   const { createPushNotificationInStore } = require("./push");
   const queued = createPushNotificationInStore(store, {
-    type, title, body, dedupeKey, targetUserIds, initialPageName: page,
-    dataPayload: { adminOperational: true, type, initialPageName: page, title, body },
+    type, title, body, dedupeKey, targetRole: "admin", targetUserIds, initialPageName: page,
+    dataPayload: { adminOperational: true, targetRole: "admin", type, initialPageName: page, title, body },
   });
   if (queued.notification) queued.notification.dataPayload.notificationId = queued.notificationId;
   return queued;
@@ -29,7 +29,7 @@ async function listAdminEvents(auth) {
   if (auth?.user?.role !== "admin") {
     return { success: false, code: "ADMIN_REQUIRED", error: "Недостаточно прав администратора" };
   }
-  const store = await readStoreAsync();
+  const store = await readStoreAsync({ tables: { notifications: true } });
   const events = (store.notifications || []).filter((item) =>
     item.dataPayload?.adminOperational === true && item.targetUserIds?.includes(auth.user.id))
     .sort((a, b) => b.sentAtMs - a.sentAtMs).slice(0, 30)

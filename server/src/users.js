@@ -1,3 +1,4 @@
+const { enforceDriverMinimumBalance, hasMinimumDriverBalance, driverMinimumBalanceError } = require("./driver_availability");
 const { queueAdminEventInStore } = require("./admin_events");
 const { withStoreAsync, newId } = require("./store");
 const { preferencesScope } = require("./store/scopes");
@@ -23,6 +24,7 @@ function normalizeRoleState(value) {
 function publicUser(user) {
   if (!user) return null;
   const { password: _password, passwordHash: _passwordHash, ...safe } = user;
+  enforceDriverMinimumBalance(safe);
   if (safe.roleState) safe.roleState = normalizeRoleState(safe.roleState);
   if (safe.blocked === true) safe.roleState = "BLOCKED";
   safe.hasPassword = hasUserPassword(user);
@@ -193,6 +195,7 @@ function updatePreferencesInStore(store, data, auth) {
   if (!user) {
     return { success: false, code: "USER_NOT_FOUND", error: "Пользователь не найден" };
   }
+  enforceDriverMinimumBalance(user);
   if (data.resetDriverAvailabilityOnEntry === true && user.isDriver === true &&
       !user.activeDriverOrderId && !user.hasActiveDriverOrder &&
       !store.orders.some((order) => order.driverId === user.id && [2, 3, 4].includes(Number(order.status))) &&
@@ -211,6 +214,9 @@ function updatePreferencesInStore(store, data, auth) {
       return { success: false, code: "DRIVER_PROFILE_REQUIRED", error: "Профиль водителя не заполнен" };
     }
     if (targetRoleState === 'DRIVER_ONLINE' && (user.statusDriver !== 'approved' || user.blocked)) return {success:false,code:'DRIVER_APPROVAL_REQUIRED',error:'Для выхода на линию дождитесь подтверждения водителя'};
+    if (targetRoleState === "DRIVER_ONLINE" && !hasMinimumDriverBalance(user)) {
+      return { ...driverMinimumBalanceError(), user: publicUser(user) };
+    }
     user.roleState = targetRoleState;
     if (targetRoleState === "PASSENGER") {
       user.driverOnLine = false;

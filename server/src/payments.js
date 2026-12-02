@@ -1,7 +1,8 @@
+const { enforceDriverMinimumBalance, hasMinimumDriverBalance } = require("./driver_availability");
 const { queueAdminEventInStore } = require("./admin_events");
 const { moneyStatsScope } = require("./store/scopes");
 const { withStoreAsync, readStoreAsync, newId } = require("./store");
-const { asDate, asNumber, normalizePhone, normalizeString } = require("./utils/values");
+const { asDate, dateInRange, asNumber, normalizePhone, normalizeString } = require("./utils/values");
 const { publicUser } = require("./users");
 const { publicBaseUrl } = require("./media");
 
@@ -685,8 +686,11 @@ async function adminListWithdrawalsAsync(data = {}, auth) {
   const status = normalizeString(data.status).toLowerCase();
   const query = normalizeString(data.query).toLowerCase();
   const limit = Math.max(1, Math.min(asNumber(data.limit) || 200, 1000));
+  const from = asDate(data.from);
+  const to = asDate(data.to);
   return withStoreAsync(async (store) => {
     const withdrawals = [...(store.withdrawals || [])]
+      .filter((withdrawal) => dateInRange(withdrawal.createdAt, from, to))
       .filter((withdrawal) => {
         if (status && normalizeString(withdrawal.status).toLowerCase() !== status) return false;
         if (!query) return true;
@@ -735,6 +739,7 @@ async function adminResolveWithdrawalAsync(data = {}, auth) {
         return { success: false, code: "BALANCE_NOT_ENOUGH", error: "Недостаточно средств" };
       }
       user.balance = before - amount;
+      enforceDriverMinimumBalance(user);
       user.balanceUpdatedAt = new Date().toISOString();
       withdrawal.status = "success";
       addLedger(store, {
@@ -782,8 +787,11 @@ async function adminListPaymentsAsync(data = {}, auth) {
   const query = normalizeString(data.query).toLowerCase();
   const limit = Math.max(1, Math.min(asNumber(data.limit) || 200, 1000));
 
+  const from = asDate(data.from);
+  const to = asDate(data.to);
   return withStoreAsync(async (store) => {
     const payments = [...(store.payments || [])]
+      .filter((payment) => dateInRange(payment.createdAt, from, to))
       .filter((payment) => {
         if (status && normalizeString(payment.status).toLowerCase() !== status) return false;
         if (userId && normalizeString(payment.userId || payment.user_id) !== userId) return false;
@@ -824,38 +832,55 @@ async function getMoneyStatsAsync(data = {}, auth) {
   if (authError) return authError;
   const from = asDate(data.from);
   const to = asDate(data.to);
-  return readStoreAsync(moneyStatsScope()).then(async (store) => {
-    const ledger = (store.ledger || []).filter((entry) => {
-      const date = asDate(entry.createdAt);
-      if (!date) return false;
-      if (from && date < from) return false;
-      if (to && date > to) return false;
-      return true;
-    });
+  const summaryOnly = data.summaryOnly === true;
+  if (from && to && from > to) {
+    return { success: false, code: "INVALID_PERIOD", error: "Дата начала позже даты окончания" };
+  }
+  const inPeriod = (value) => {
+    return (!!from || !!to) ? dateInRange(value, from, to) : !!asDate(value);
+  };
+  return readStoreAsync(moneyStatsScope(summaryOnly)).then(async (store) => {
+    const ledger = (store.ledger || []).filter((entry) => inPeriod(entry.createdAt));
+    const payments = (store.payments || []).filter((entry) => inPeriod(entry.createdAt));
+    const withdrawalRecords = (store.withdrawals || []).filter((entry) => inPeriod(entry.createdAt));
     const byType = {};
     let topUps = 0;
     let orderCommissions = 0;
     let refunds = 0;
+    let cashCommissionCharged = 0;
+    let cashCommissionRefunded = 0;
     let failedTopUps = 0;
     let pendingTopUps = 0;
     let withdrawals = 0;
     let pendingWithdrawals = 0;
+    const cashPart = (entry, amount, refund = false) => {
+      const cash = asNumber(entry.cashAmount);
+      const before = asNumber(entry.balanceBefore);
+      const after = asNumber(entry.balanceAfter);
+      const bonus = asNumber(entry.bonusAmount);
+      const delta = before != null && after != null ? (refund ? after - before : before - after) : null;
+      return Math.max(0, Math.min(amount, cash ?? (bonus == null ? delta ?? 0 : amount - bonus)));
+    };
     for (const entry of ledger) {
       const amount = asNumber(entry.amount) || 0;
       byType[entry.type] = (byType[entry.type] || 0) + amount;
       if (entry.type === "driver_top_up") topUps += amount;
-      if (entry.type === "order_commission") orderCommissions += amount;
-      if (entry.type.includes("refund")) refunds += amount;
+      if (entry.type === "order_commission") {
+        orderCommissions += amount;
+        cashCommissionCharged += cashPart(entry, amount);
+      }
+      if (entry.type === "order_commission_refund") {
+        refunds += amount;
+        cashCommissionRefunded += cashPart(entry, amount, true);
+      }
       if (entry.type === "payment_failed") failedTopUps += amount;
       if (entry.type === "driver_withdrawal") withdrawals += amount;
     }
-    for (const payment of store.payments || []) {
-      const status = normalizeString(payment.status).toLowerCase();
-      if (status === "pending") pendingTopUps += asNumber(payment.amount) || 0;
+    for (const payment of payments) {
+      if (normalizeString(payment.status).toLowerCase() === "pending") pendingTopUps += asNumber(payment.amount) || 0;
     }
-    for (const withdrawal of store.withdrawals || []) {
-      const status = normalizeString(withdrawal.status).toLowerCase();
-      if (status === "pending") pendingWithdrawals += asNumber(withdrawal.amount) || 0;
+    for (const withdrawal of withdrawalRecords) {
+      if (normalizeString(withdrawal.status).toLowerCase() === "pending") pendingWithdrawals += asNumber(withdrawal.amount) || 0;
     }
     const driverBalances = [...(store.users || [])]
       .filter((user) => user.isDriver === true || normalizeString(user.statusDriver))
@@ -879,7 +904,7 @@ async function getMoneyStatsAsync(data = {}, auth) {
       },
       totals: {
         ledgerCount: ledger.length,
-        paymentsCount: (store.payments || []).length,
+        paymentsCount: payments.length,
         topUps,
         pendingTopUps,
         failedTopUps,
@@ -887,15 +912,30 @@ async function getMoneyStatsAsync(data = {}, auth) {
         pendingWithdrawals,
         orderCommissions,
         refunds,
+        cashCommissionCharged,
+        cashCommissionRefunded,
+        netCashCommission: Math.round((cashCommissionCharged - cashCommissionRefunded) * 100) / 100,
         totalDriverBalance,
         negativeDriverBalance,
         driversWithBalance: driverBalances.filter((user) => user.balance !== 0).length,
       },
       byType,
-      ledger,
-      payments: store.payments || [],
-      withdrawals: store.withdrawals || [],
-      driverBalances,
+      ...(summaryOnly ? (() => {
+        const orders = (store.orders || []).filter((order) => inPeriod(order.createdAt ?? order.date));
+        const completed = orders.filter((order) => Number(order.status) === 5);
+        const registrations = store.users.filter((user) =>
+          user.role !== "admin" && inPeriod(user.createdAt));
+        return { dashboard: {
+          orderCount: orders.length,
+          completedCount: completed.length,
+          cancelledCount: orders.filter((order) => Number(order.status) === 6).length,
+          completedTurnover: completed.reduce((sum, order) => sum + (asNumber(order.price) || 0), 0),
+          drivers: store.users.filter((user) => user.isDriver === true).length,
+          onlineDrivers: store.users.filter((user) => user.isDriver === true && user.driverOnLine === true && hasMinimumDriverBalance(user)).length,
+          newDrivers: registrations.filter((user) => user.isDriver === true).length,
+          newPassengers: registrations.filter((user) => user.isDriver !== true).length,
+        }};
+      })() : { ledger, payments, withdrawals: withdrawalRecords, driverBalances }),
     };
   });
 }

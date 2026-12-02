@@ -26,9 +26,15 @@ class AdminCollectionWidget extends StatefulWidget {
   const AdminCollectionWidget({
     super.key,
     required this.collectionName,
+    this.initialUserRole,
+    this.initialFrom,
+    this.initialTo,
   });
 
   final String collectionName;
+  final String? initialUserRole;
+  final String? initialFrom;
+  final String? initialTo;
 
   static String routeName = 'adminCollection';
   static String routePath = '/admin/collection';
@@ -381,7 +387,17 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
   final TextEditingController _intercityPointFilterController =
       TextEditingController();
   final TextEditingController _sortFieldController = TextEditingController();
-  String _userRoleFilter = 'all';
+  late bool _useDashboardPeriod =
+      widget.initialFrom != null && widget.initialTo != null;
+  Map<String, String> get _dashboardPeriodQuery => _useDashboardPeriod
+      ? {'from': widget.initialFrom!, 'to': widget.initialTo!}
+      : const {};
+
+  late String _userRoleFilter = switch (widget.initialUserRole) {
+    'drivers' => 'drivers',
+    'passengers' => 'passengers',
+    _ => 'all',
+  };
   bool _sortDescending = false;
   int _limit = 200;
   final List<DocumentSnapshot<Map<String, dynamic>>> _pageStarts = [];
@@ -1793,6 +1809,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
         idSearch.isNotEmpty ? idSearch : _searchController.text.trim();
     return FutureBuilder<Map<String, dynamic>>(
       future: makeCloudCall('adminListUsers', {
+        ..._dashboardPeriodQuery,
         'query': query,
         'role': _backendUserRoleFilter(),
         'limit': _limit,
@@ -2056,6 +2073,12 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
             ),
           ),
           const SizedBox(width: 8),
+          if (data['role'] != 'admin' && data['isAdmin'] != true)
+            IconButton(
+              tooltip: 'Завершить все сеансы',
+              icon: const Icon(Icons.logout),
+              onPressed: () => _endBackendUserSessions(reference, data),
+            ),
           Tooltip(
             message: 'Редактировать пользователя',
             child: IconButton(
@@ -2070,6 +2093,42 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
         ],
       ),
     );
+  }
+
+  Future<void> _endBackendUserSessions(
+    DocumentReference reference,
+    Map<String, dynamic> data,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Завершить все сеансы?'),
+        content: Text(
+          '${buildAdminUserName(data)} потребуется войти заново на каждом устройстве.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Завершить сеансы'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final response = await makeCloudCall('adminEndUserSessions', {
+      'userDocPath': reference.path,
+    });
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(response['success'] == true
+          ? 'Все сеансы завершены'
+          : response['error']?.toString() ?? 'Не удалось завершить сеансы'),
+    ));
+    if (response['success'] == true) setState(() {});
   }
 
   Future<void> _openBackendUserEditor(
@@ -2226,6 +2285,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
         idSearch.isNotEmpty ? idSearch : _searchController.text.trim();
     return FutureBuilder<Map<String, dynamic>>(
       future: makeCloudCall('adminListOrders', {
+        ..._dashboardPeriodQuery,
         'query': query,
         if (_backendOrderStatusFilter() != null)
           'status': _backendOrderStatusFilter(),
@@ -2351,6 +2411,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
   Widget _buildBackendPaymentsBody(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>>(
       future: makeCloudCall('adminListPayments', {
+        ..._dashboardPeriodQuery,
         'query': _searchController.text.trim(),
         'limit': _limit,
       }),
@@ -2556,6 +2617,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
   Widget _buildBackendWithdrawalsBody(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>>(
       future: makeCloudCall('adminListWithdrawals', {
+        ..._dashboardPeriodQuery,
         'query': _searchController.text.trim(),
         'limit': _limit,
       }),
@@ -5436,6 +5498,15 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_useDashboardPeriod)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InputChip(
+                label: const Text('Период из сводки'),
+                onDeleted: () => setState(() => _useDashboardPeriod = false),
+                deleteButtonTooltipMessage: 'Показать за всё время',
+              ),
+            ),
           Text(
             'Фильтры',
             style: FlutterFlowTheme.of(context).bodyMedium.override(

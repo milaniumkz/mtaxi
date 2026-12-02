@@ -237,7 +237,11 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
         FFRoute(
           name: AdminMoneyStatsWidget.routeName,
           path: AdminMoneyStatsWidget.routePath,
-          builder: (context, params) => const AdminMoneyStatsWidget(),
+          builder: (context, params) => AdminMoneyStatsWidget(
+            from: params.getParam<String>('from', ParamType.String),
+            to: params.getParam<String>('to', ParamType.String),
+            cashOnly: params.getParam<String>('cashOnly', ParamType.String) == 'true',
+          ),
         ),
         FFRoute(
           name: SettingsWidget.routeName,
@@ -320,7 +324,12 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
                   ParamType.String,
                 ) ??
                 '';
-            return AdminCollectionWidget(collectionName: collectionName);
+            return AdminCollectionWidget(
+              collectionName: collectionName,
+              initialUserRole: params.getParam<String>('role', ParamType.String),
+              initialFrom: params.getParam<String>('from', ParamType.String),
+              initialTo: params.getParam<String>('to', ParamType.String),
+            );
           },
         ),
       ].map((r) => r.toRoute(appStateNotifier)).toList(),
