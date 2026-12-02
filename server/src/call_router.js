@@ -297,7 +297,7 @@ const publicAuthRateLimitedCalls = new Set([
 
 const delegatedViewing = new Set(["adminOperationalEvents", "adminListUsers", "adminListOrders",
       "adminListPayments", "adminListWithdrawals", "adminListAuditLogs", "getMoneyStats",
-      "adminWhatsAppStatus", "adminKaspiPosStatus", "adminKaspiPosCheckInvoice",
+      "adminKaspiPosStatus", "adminKaspiPosCheckInvoice",
       "listSupportChats", "getSupportChatMessages"]);
 const delegatedModeration = new Set(["approveDriver", "blockDriver", "unblockDriver", "adminManageOrder",
       "adminEndUserSessions", "approveVehiclePhotoDeletion", "rejectVehiclePhotoDeletion",

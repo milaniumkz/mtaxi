@@ -1,5 +1,5 @@
 name: Deploy web and backend without APK
-# Deploy the MTaxi CRM workspace, reconciliation, incident handling and access controls.
+# Deploy CRM with verified incident editing and direct links from browser notifications.
 on:
   push:
     branches: [codex/full-audit-20261023]

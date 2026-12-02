@@ -303,21 +303,24 @@ class _FinanceState extends State<_Finance> {
   }
 
   Future<void> _manualCheck(Json row) async {
-    final amount = TextEditingController(text: '${row['amount'] ?? ''}');
-    final reference = TextEditingController(text: '${row['reference'] ?? ''}');
+    var amount = '${row['amount'] ?? ''}';
+    var reference = '${row['reference'] ?? ''}';
     final fields = await showDialog<Json>(
         context: context,
         builder: (dialog) => AlertDialog(
+              scrollable: true,
               title: const Text('Сверка по банковской выписке'),
               content: Column(mainAxisSize: MainAxisSize.min, children: [
-                TextField(
-                    controller: amount,
+                TextFormField(
+                    initialValue: amount,
+                    onChanged: (value) => amount = value,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(
                         labelText: 'Сумма по выписке в тенге')),
-                TextField(
-                    controller: reference,
+                TextFormField(
+                    initialValue: reference,
+                    onChanged: (value) => reference = value,
                     maxLength: 120,
                     decoration: const InputDecoration(
                         labelText: 'Номер банковской операции')),
@@ -330,14 +333,12 @@ class _FinanceState extends State<_Finance> {
                     onPressed: () => Navigator.pop(dialog, <String, dynamic>{
                           'id': row['id'],
                           'kind': row['kind'],
-                          'amount': amount.text,
-                          'reference': reference.text,
+                          'amount': amount,
+                          'reference': reference,
                         }),
                     child: const Text('Записать')),
               ],
             ));
-    amount.dispose();
-    reference.dispose();
     if (fields == null || !mounted) return;
     try {
       await _request('adminCrmRecordReconciliation', fields);
@@ -473,7 +474,7 @@ class _IncidentsState extends State<_Incidents> {
   void _refresh() => setState(() => _future = _request('adminCrmIncidents'));
 
   Future<void> _edit(Json row, List<Json> admins) async {
-    final controller = TextEditingController();
+    var note = '';
     var status = _text(row['status']);
     var owner = admins.any((admin) => admin['id'] == row['owner'])
         ? _text(row['owner'])
@@ -482,6 +483,7 @@ class _IncidentsState extends State<_Incidents> {
       context: context,
       builder: (dialog) => StatefulBuilder(
           builder: (context, change) => AlertDialog(
+                scrollable: true,
                 title: const Text('Обновить инцидент'),
                 content: SizedBox(
                     width: 420,
@@ -511,7 +513,7 @@ class _IncidentsState extends State<_Incidents> {
                           onChanged: (value) =>
                               change(() => owner = value ?? '')),
                       TextField(
-                          controller: controller,
+                          onChanged: (value) => note = value,
                           maxLength: 1000,
                           minLines: 2,
                           maxLines: 4,
@@ -528,13 +530,12 @@ class _IncidentsState extends State<_Incidents> {
                             'version': row['version'],
                             'status': status,
                             'owner': owner,
-                            'note': controller.text,
+                            'note': note,
                           }),
                       child: const Text('Сохранить')),
                 ],
               )),
     );
-    controller.dispose();
     if (result == null || !mounted) return;
     try {
       await _request('adminCrmUpdateIncident', result);
@@ -788,21 +789,24 @@ class _CrmDetailState extends State<_CrmDetail> {
   void _refresh() => setState(() => _future = _fetch());
 
   Future<void> _balance(Json profile) async {
-    final amount = TextEditingController(text: '${profile['balance'] ?? 0}');
-    final reason = TextEditingController();
+    var amount = '${profile['balance'] ?? 0}';
+    var reason = '';
     final input = await showDialog<Json>(
         context: context,
         builder: (dialog) => AlertDialog(
+              scrollable: true,
               title: const Text('Корректировка баланса'),
               content: Column(mainAxisSize: MainAxisSize.min, children: [
-                TextField(
-                    controller: amount,
+                TextFormField(
+                    initialValue: amount,
+                    onChanged: (value) => amount = value,
                     keyboardType: const TextInputType.numberWithOptions(
                         decimal: true, signed: true),
                     decoration: const InputDecoration(
                         labelText: 'Новый баланс в тенге')),
-                TextField(
-                    controller: reason,
+                TextFormField(
+                    initialValue: reason,
+                    onChanged: (value) => reason = value,
                     maxLength: 500,
                     minLines: 2,
                     maxLines: 4,
@@ -815,14 +819,12 @@ class _CrmDetailState extends State<_CrmDetail> {
                     child: const Text('Отмена')),
                 FilledButton(
                     onPressed: () => Navigator.pop(dialog, <String, dynamic>{
-                          'targetBalance': amount.text.trim(),
-                          'reason': reason.text,
+                          'targetBalance': amount.trim(),
+                          'reason': reason,
                         }),
                     child: const Text('Сохранить')),
               ],
             ));
-    amount.dispose();
-    reason.dispose();
     if (input == null || !mounted) return;
     try {
       await _request('adminTopUpDriverBalance', {

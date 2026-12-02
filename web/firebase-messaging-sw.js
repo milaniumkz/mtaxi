@@ -6,7 +6,7 @@ self.addEventListener('notificationclick', event => {
   event.stopImmediatePropagation();
   const message = event.notification.data?.FCM_MSG;
   const data=message?.data||{};
-  const route = data.targetRole === 'driver' ? '/homeDriver' : data.type === 'KASPI_TOPUP_REQUEST' ? '/admin/collection?collection=payments' : data.targetRole === 'passenger' ? '/homePage' : '/admin';
+  const route = data.targetRole === 'admin' && data.initialPageName === 'adminCrm' ? '/admin/crm' : data.targetRole === 'driver' ? '/homeDriver' : data.type === 'KASPI_TOPUP_REQUEST' ? '/admin/collection?collection=payments' : data.targetRole === 'passenger' ? '/homePage' : '/admin';
   const url = new URL(route, self.location.origin).href;
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     .then(async windows => {
