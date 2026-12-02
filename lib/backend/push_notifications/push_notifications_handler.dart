@@ -569,6 +569,7 @@ final parametersBuilderMap =
   'adminSupportChats': ParameterData.none(),
   'adminSupportChat': ParameterData.none(),
   'adminDriverStats': ParameterData.none(),
+  'adminCrm': ParameterData.none(),
 };
 
 Map<String, dynamic> getInitialParameterData(Map<String, dynamic> data) {

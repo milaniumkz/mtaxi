@@ -5853,7 +5853,7 @@ test("adminListAuditLogs is admin-only, searchable and newest first", async () =
     userDocPath: "users/u_passenger_7052597368",
     fields: { firstName: "Аудит" },
   }, { user: admin });
-  await adminTopUpDriverBalanceAsync({
+  await adminTopUpDriverBalanceAsync({ reason: "Тестовая корректировка",
     userDocPath: "users/u_driver_7086362153",
     targetBalance: 10500,
   }, { user: admin });
@@ -5889,7 +5889,7 @@ test("admin driver status, block, unblock and balance actions work", async () =>
   assert.equal(unblocked.success, true);
   assert.equal(unblocked.user.blocked, false);
 
-  const balance = await adminTopUpDriverBalanceAsync({ userDocPath: driverPath, targetBalance: 4500 }, { user: admin });
+  const balance = await adminTopUpDriverBalanceAsync({ reason: "Тестовая корректировка", userDocPath: driverPath, targetBalance: 4500 }, { user: admin });
   assert.equal(balance.success, true);
   assert.equal(balance.balance, 4500);
   assert.equal(readStore().auditLogs.length, 4);

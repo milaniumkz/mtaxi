@@ -240,6 +240,12 @@ function adminUpdateUserDocumentInStore(store, data = {}, auth) {
   delete fields.passwordHash;
   delete fields.passwordUpdatedAt;
   delete fields.authVersion;
+  delete fields.adminPermissions;
+  delete fields.role;
+  delete fields.isAdmin;
+  if (Object.hasOwn(fields, "balance")) {
+    return { success: false, code: "BALANCE_REASON_REQUIRED", error: "Измените баланс отдельной операцией с указанием основания" };
+  }
   applyFields(user, fields);
   enforceDriverMinimumBalance(user);
   if (password) {
@@ -647,19 +653,29 @@ async function adminTopUpDriverBalanceAsync(data = {}, auth) {
 function adminTopUpDriverBalanceInStore(store, data, auth) {
   const user = findUser(store, data.userDocPath);
   if (!user) return { success: false, code: "USER_NOT_FOUND", error: "Пользователь не найден" };
+  const reason = normalizeString(data.reason);
+  if (reason.length < 5 || reason.length > 500) {
+    return { success: false, code: "BALANCE_REASON_REQUIRED", error: "Укажите основание корректировки от 5 до 500 символов" };
+  }
   const targetBalance = asNumber(data.targetBalance);
-  if (targetBalance == null) {
+  if (targetBalance == null || !normalizeString(data.targetBalance) || Math.abs(targetBalance) > 9999999999.99 ||
+      Math.abs(targetBalance * 100 - Math.round(targetBalance * 100)) > 0.0001) {
     return { success: false, code: "BALANCE_INVALID", error: "Некорректный баланс" };
   }
-  const before = { ...user };
   const balanceBefore = asNumber(user.balance) || 0;
+  if (data.expectedBalance != null && asNumber(data.expectedBalance) !== balanceBefore) {
+    return { success: false, code: "BALANCE_CHANGED", error: "Баланс изменился. Обновите карточку." };
+  }
+  if (balanceBefore === targetBalance) return { success: true, code: "BALANCE_UNCHANGED", balance: balanceBefore };
   user.balance = targetBalance;
   enforceDriverMinimumBalance(user);
   user.updatedAt = new Date().toISOString();
-  addAudit(store, auth, "adminTopUpDriverBalance", userPath(user), before, { ...user }, { targetBalance });
+  addAudit(store, auth, "adminTopUpDriverBalance", userPath(user), { balance: balanceBefore }, { balance: targetBalance }, { reason });
   addLedger(store, {
     type: "admin_balance_set",
     source: "admin",
+    reason,
+    adminId: auth.user.id,
     userId: user.id,
     amount: targetBalance - balanceBefore,
     balanceBefore,
@@ -697,6 +713,7 @@ function adminManageOrderInStore(store, data, auth) {
     refundPassengerBonus(store, order);
     order.cancelledAt = now;
     order.cancelledBy = "admin";
+    order.cancelReason = normalizeString(data.reason).slice(0, 500);
     clearOrderRefs(store, order, { refundCommission: true });
     message = "Заказ отменен";
   } else if (action === "reopen") {
@@ -709,7 +726,7 @@ function adminManageOrderInStore(store, data, auth) {
     }
     order.status = 0;
     clearOrderRefs(store, order, { refundCommission: true });
-    delete order.cancelledAt; delete order.cancelledBy; delete order.cancelStage; delete order.expiredAt;
+    delete order.cancelledAt; delete order.cancelledBy; delete order.cancelStage; delete order.cancelReason; delete order.expiredAt;
     delete order.acceptedOfferId; order.offers = [];
     delete order.autoArrivalSince; delete order.autoDepartureSince; delete order.autoLastPosition; delete order.pickupPresenceVerified;
     order.driverId = "";
@@ -740,7 +757,7 @@ function adminManageOrderInStore(store, data, auth) {
   order.adminAction = action;
   order.adminActionAt = now;
   order.updatedAt = now;
-  addAudit(store, auth, "adminManageOrder", orderPath(order), before, { ...order }, { action, targetStatus: data.targetStatus });
+  addAudit(store, auth, "adminManageOrder", orderPath(order), before, { ...order }, { action, targetStatus: data.targetStatus, reason: normalizeString(data.reason).slice(0, 500) });
   return {
     success: true,
     code: "ORDER_ADMIN_UPDATED",

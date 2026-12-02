@@ -85,6 +85,7 @@ test.beforeEach(() =>
     s.orders = [];
     s.ledger = [];
     s.payments = [];
+    s.withdrawals = [];
     s.notifications = [];
     s.notificationDeliveries = [];
     s.fcmTokens = [];
@@ -615,4 +616,74 @@ test("administrator can end driver sessions without cancelling an active order",
     entry.action === "adminEndUserSessions" && entry.target === input.userDocPath));
   const found = await adminListUsersAsync({ query: "8 (701) 000-01-02", role: "driver" }, auth(a));
   assert.equal(found.users[0].id, d.id);
+});
+
+test("CRM reconciles cash commission, provider differences and manual payouts", async () => {
+  const crm = require("../src/admin_crm");
+  const now = new Date().toISOString();
+  const dates = { from: new Date(Date.now() - 3600000).toISOString(), to: new Date(Date.now() + 3600000).toISOString() };
+  const trip = await make();
+  const tripId = trip.orderDocPath.split("/").pop();
+  await write((s) => {
+    u(s, d.id).city = "Железинка";
+    s.payments.push({ id: "crm-payment", paymentId: "crm-payment", userId: d.id, status: "pending",
+      provider: "kaspi_qr", amount: 600, kaspiPosBankState: "paid", createdAt: now });
+    s.withdrawals.push({ id: "crm-withdrawal", withdrawalId: "crm-withdrawal", userId: d.id,
+      status: "success", amount: 150, createdAt: now });
+    s.ledger.push(
+      { id: "crm-cash", type: "order_commission", userId: d.id, orderId: tripId, amount: 40, cashAmount: 30, createdAt: now },
+      { id: "crm-unknown", type: "order_commission", userId: d.id, orderId: tripId, amount: 20, createdAt: now },
+      { id: "crm-payout", type: "driver_withdrawal", userId: d.id, withdrawalId: "crm-withdrawal", amount: 150, createdAt: now },
+    );
+  });
+  const first = await crm.finance({ ...dates, city: "Железинка" }, auth(a));
+  assert.equal(first.totals.mismatches, 1);
+  assert.equal(first.totals.unknown, 1);
+  assert.equal(first.totals.cash, 30);
+  assert.equal((await crm.recordReconciliation({ id: "crm-withdrawal", kind: "withdrawal",
+    amount: 150, reference: "OP-456" }, auth(a))).success, true);
+  const after = await crm.finance({ ...dates, kind: "withdrawal" }, auth(a));
+  assert.equal(after.rows[0].status, "matched");
+  assert.equal(after.rows[0].reference, "OP-456");
+  assert.equal((await crm.profile({ id: d.id }, auth(a))).count, 3);
+  assert.equal((await crm.order({ id: tripId }, auth(a))).commission.length, 2);
+});
+
+test("CRM groups failures and guards incident and balance mutations", async () => {
+  const crm = require("../src/admin_crm");
+  const { queueAdminEventInStore } = require("../src/admin_events");
+  const { adminTopUpDriverBalanceAsync } = require("../src/admin");
+  const delegated = { ...a, adminPermissions: ["view"] };
+  await write((s) => {
+    queueAdminEventInStore(s, "LOGIN_CODE_SEND_FAILED", "Ошибка входа", "Ошибка", "crm-fail-1");
+    queueAdminEventInStore(s, "LOGIN_CODE_SEND_FAILED", "Ошибка входа", "Ошибка", "crm-fail-2");
+  });
+  const { incidents } = await crm.incidents({}, auth(delegated));
+  const incident = incidents.find((i) => i.type === "LOGIN_CODE_SEND_FAILED");
+  assert.equal(incident.count, 2);
+  const update = { id: incident.id, status: "working", version: incident.version, owner: a.id, note: "Проверяем канал" };
+  assert.equal((await crm.updateIncident(update, auth(delegated))).code, "ADMIN_PERMISSION_REQUIRED");
+  assert.equal((await crm.updateIncident(update, auth(a))).success, true);
+  assert.equal((await crm.updateIncident(update, auth(a))).success, false);
+  const changed = (await crm.incidents({}, auth(a))).incidents.find((i) => i.id === incident.id);
+  assert.equal(changed.status, "working");
+  assert.equal(changed.history[0].note, "Проверяем канал");
+  const balance = { userDocPath: "users/d", targetBalance: 1200 };
+  assert.equal((await adminTopUpDriverBalanceAsync(balance, auth(a))).code, "BALANCE_REASON_REQUIRED");
+  assert.equal((await adminTopUpDriverBalanceAsync({ ...balance, reason: "Сверено по выписке", expectedBalance: 100 }, auth(a))).code, "BALANCE_CHANGED");
+  assert.equal((await adminTopUpDriverBalanceAsync({ ...balance, reason: "Сверено по выписке", expectedBalance: 1000 }, auth(a))).success, true);
+});
+
+test("overdue critical CRM incidents escalate once until an administrator reacts", async () => {
+  const { escalateIncidents } = require("../src/admin_incidents");
+  const { queueAdminEventInStore } = require("../src/admin_events");
+  await write((s) => {
+    const queued = queueAdminEventInStore(s, "WHATSAPP_DISCONNECTED", "Связь прервалась", "Проверьте канал", "crm-disconnect");
+    queued.notification.createdAt = new Date(Date.now() - 16 * 60000).toISOString();
+  });
+  await escalateIncidents();
+  await escalateIncidents();
+  const notifications = (await read()).notifications.filter((e) => e.type === "ADMIN_INCIDENT_ESCALATED");
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].dataPayload.initialPageName, "adminCrm");
 });

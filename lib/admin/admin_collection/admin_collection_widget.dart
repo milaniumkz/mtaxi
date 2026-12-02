@@ -1,3 +1,4 @@
+import '/admin/crm/admin_crm_workspace.dart';
 import '/backend/uploads/mtaxi_network_image.dart';
 import 'dart:convert';
 
@@ -29,12 +30,14 @@ class AdminCollectionWidget extends StatefulWidget {
     this.initialUserRole,
     this.initialFrom,
     this.initialTo,
+    this.initialQuery,
   });
 
   final String collectionName;
   final String? initialUserRole;
   final String? initialFrom;
   final String? initialTo;
+  final String? initialQuery;
 
   static String routeName = 'adminCollection';
   static String routePath = '/admin/collection';
@@ -380,7 +383,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
     'passengerAcceptedCancelCount',
     'passengerAcceptedCancelLastAt',
   };
-  final TextEditingController _searchController = TextEditingController();
+  late final TextEditingController _searchController = TextEditingController(text: widget.initialQuery);
   final TextEditingController _idSearchController = TextEditingController();
   final TextEditingController _filterFieldController = TextEditingController();
   final TextEditingController _filterValueController = TextEditingController();
@@ -707,19 +710,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
       }
     }
 
-    final currentBalance = (initialData['balance'] as num?)?.toDouble() ??
-        double.tryParse((initialData['balance'] ?? '').toString());
-    final targetBalance = (converted['balance'] as num?)?.toDouble() ??
-        double.tryParse((converted['balance'] ?? '').toString());
-    if (isDriverLike &&
-        targetBalance != null &&
-        (currentBalance == null || currentBalance != targetBalance)) {
-      await callAdminMutation(
-        'adminTopUpDriverBalance',
-        {'targetBalance': targetBalance},
-      );
-      remaining.remove('balance');
-    }
+    remaining.remove('balance');
 
     final currentCity = (initialData['city'] ?? '').toString().trim();
     final targetCity = (converted['city'] ?? '').toString().trim();
@@ -2079,6 +2070,14 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
               icon: const Icon(Icons.logout),
               onPressed: () => _endBackendUserSessions(reference, data),
             ),
+          IconButton(
+            tooltip: 'Карточка пользователя и баланс',
+            icon: const Icon(Icons.badge_outlined),
+            onPressed: () async {
+              await openCrmProfile(context, reference.id);
+              if (mounted) setState(() {});
+            },
+          ),
           Tooltip(
             message: 'Редактировать пользователя',
             child: IconButton(
@@ -2138,7 +2137,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
   }) async {
     final schema =
         _schemaForEditor('users', data: data) ?? const <_FieldSpec>[];
-    final editable = schema.where((spec) => !spec.readOnly).toList();
+    final editable = schema.where((spec) => !spec.readOnly && spec.key != 'balance').toList();
     final controllers = <String, TextEditingController>{};
     final bools = <String, bool>{};
     for (final spec in editable) {
@@ -2402,6 +2401,11 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                 _buildOrderSummary(context, reference, data),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: 'Карточка заказа',
+            onPressed: () => openCrmOrder(context, reference.id),
+            icon: const Icon(Icons.receipt_long_outlined),
           ),
         ],
       ),
@@ -3997,7 +4001,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
     return driverRef != null && status == 4;
   }
 
-  Future<bool> _confirmAdminOrderAction(
+  Future<String?> _confirmAdminOrderAction(
     BuildContext context, {
     required String action,
   }) async {
@@ -4006,7 +4010,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
     final targetStatus = action.startsWith('setStatus:')
         ? int.tryParse(action.split(':').last)
         : null;
-    final confirmed = await showDialog<bool>(
+    var reason = '';
+    return showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
@@ -4018,7 +4023,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                       ? 'Завершить заказ?'
                       : 'Отменить заказ?',
         ),
-        content: Text(
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(
           targetStatus != null
               ? 'Админ принудительно изменит статус заказа. Система синхронизирует активный заказ у пассажира и водителя.'
               : isReopen
@@ -4026,14 +4032,20 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                   : isComplete
                       ? 'Заказ будет закрыт как выполненный, активные ссылки у водителя и пассажира очистятся.'
                       : 'Заказ будет отменен от имени админа. Если комиссия уже списана, система вернет ее текущему водителю один раз.',
-        ),
+          ),
+          TextField(
+            maxLength: 500,
+            onChanged: (value) => reason = value,
+            decoration: const InputDecoration(labelText: 'Причина действия'),
+          ),
+        ]),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('Нет'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
+            onPressed: () => Navigator.of(dialogContext).pop(reason.trim()),
             child: Text(
               targetStatus != null
                   ? 'Поставить'
@@ -4047,7 +4059,6 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
         ],
       ),
     );
-    return confirmed == true;
   }
 
   Future<void> _runAdminOrderAction(
@@ -4060,11 +4071,11 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
       return;
     }
 
-    final confirmed = await _confirmAdminOrderAction(
+    final reason = await _confirmAdminOrderAction(
       context,
       action: action,
     );
-    if (!confirmed) {
+    if (reason == null || !mounted) {
       return;
     }
 
@@ -4079,6 +4090,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
       final response = await makeCloudCall('adminManageOrder', {
         'orderDocPath': orderPath,
         'action': targetStatus == null ? action : 'setStatus',
+        'reason': reason,
         if (targetStatus != null) 'targetStatus': targetStatus,
       });
       final success = response['success'] == true;

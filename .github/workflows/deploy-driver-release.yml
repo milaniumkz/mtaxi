@@ -1,5 +1,5 @@
 name: Deploy web and backend without APK
-# Deploy the verified MTaxi administration and driver availability release.
+# Deploy the MTaxi CRM workspace, reconciliation, incident handling and access controls.
 on:
   push:
     branches: [codex/full-audit-20261023]

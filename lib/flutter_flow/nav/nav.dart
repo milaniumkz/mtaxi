@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '/admin/admin_utils.dart';
+import '/admin/crm/admin_crm_workspace.dart';
 import '/auth/backend_auth/auth_util.dart';
 
 import '/backend/push_notifications/push_notifications_handler.dart'
@@ -235,6 +236,12 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           builder: (context, params) => AdminDriverStatsWidget(),
         ),
         FFRoute(
+          name: AdminCrmWorkspace.routeName,
+          path: AdminCrmWorkspace.routePath,
+          requireAuth: true,
+          builder: (context, params) => const AdminCrmWorkspace(),
+        ),
+        FFRoute(
           name: AdminMoneyStatsWidget.routeName,
           path: AdminMoneyStatsWidget.routePath,
           builder: (context, params) => AdminMoneyStatsWidget(
@@ -329,6 +336,7 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
               initialUserRole: params.getParam<String>('role', ParamType.String),
               initialFrom: params.getParam<String>('from', ParamType.String),
               initialTo: params.getParam<String>('to', ParamType.String),
+              initialQuery: params.getParam<String>('query', ParamType.String),
             );
           },
         ),

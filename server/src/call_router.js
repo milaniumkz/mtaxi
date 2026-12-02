@@ -3,6 +3,7 @@ const { kaspiAutomation } = require('./kaspi_pos/automation');
 const { kaspiService } = require('./kaspi_pos');
 const { submitOrderOfferAsync, listOrderOffersAsync, respondOrderOfferAsync, getTripTrackingAsync, rateTripDriverAsync } = require('./order_offers');
 const { createPassengerTopUpPaymentAsync } = require('./payments');
+const crm = require("./admin_crm");
 const { listAdminEvents } = require("./admin_events");
 const whatsapp = require("./whatsapp");
 const { guestSupportAsync } = require("./support");
@@ -148,6 +149,16 @@ const handlers = {
   registerWithPassword: async ({ data }) => registerWithPassword(data),
   passwordLogin: async ({ data }) => passwordLogin(data),
   lookupUserByPhone: async ({ data }) => lookupUserByPhone(data),
+  adminCrmHealth: async ({data, auth}) => crm.health(data, auth),
+  adminCrmAccess: async ({data, auth}) => crm.access(data, auth),
+  adminCrmSetPermissions: async ({data, auth}) => crm.setPermissions(data, auth),
+  adminCrmProfile: async ({data, auth}) => crm.profile(data, auth),
+  adminCrmOrder: async ({data, auth}) => crm.order(data, auth),
+  adminCrmRecordReconciliation: async ({data, auth}) => crm.recordReconciliation(data, auth),
+  adminCrmCheckPayment: async ({data, auth}) => crm.checkPayment(data, auth),
+  adminCrmFinance: async ({data, auth}) => crm.finance(data, auth),
+  adminCrmIncidents: async ({data, auth}) => crm.incidents(data, auth),
+  adminCrmUpdateIncident: async ({data, auth}) => crm.updateIncident(data, auth),
   adminOperationalEvents: async ({ auth }) => listAdminEvents(auth),
   adminWhatsAppStatus: async ({ auth }) => {
     if (auth?.user?.role !== "admin") {
@@ -284,6 +295,15 @@ const publicAuthRateLimitedCalls = new Set([
   "createSmsSession",
 ]);
 
+const delegatedViewing = new Set(["adminOperationalEvents", "adminListUsers", "adminListOrders",
+      "adminListPayments", "adminListWithdrawals", "adminListAuditLogs", "getMoneyStats",
+      "adminWhatsAppStatus", "adminKaspiPosStatus", "adminKaspiPosCheckInvoice",
+      "listSupportChats", "getSupportChatMessages"]);
+const delegatedModeration = new Set(["approveDriver", "blockDriver", "unblockDriver", "adminManageOrder",
+      "adminEndUserSessions", "approveVehiclePhotoDeletion", "rejectVehiclePhotoDeletion",
+      "adminSendSupportChatMessage", "sendSupportChatMessage"]);
+const delegatedFinance = new Set(["adminTopUpDriverBalance"]);
+
 async function dispatchCall(name, data, req) {
   const handler = handlers[name];
   if (!handler) {
@@ -314,6 +334,15 @@ async function dispatchCall(name, data, req) {
       user: publicUser(auth.user),
       userDocPath: `users/${auth.user.id}`,
     };
+  }
+  if (auth?.user?.role === "admin" && Array.isArray(auth.user.adminPermissions)) {
+    const permission = delegatedViewing.has(name) ? "view" : delegatedModeration.has(name) ? "moderation" :
+      delegatedFinance.has(name) ? "balance" : null;
+    if (permission ? !crm.canManage(auth, permission) :
+      (/^admin/.test(name) && !name.startsWith("adminCrm")) || [
+        "createPushNotification", "flushQueuedPushDeliveries", "runMaintenanceTasks", "updateRuntimeSettings",
+        "confirmDriverTopUpPayment", "failDriverTopUpPayment", "updateUserPreferences",
+      ].includes(name)) return crm.denied();
   }
   return handler({ data: data || {}, auth, req });
 }

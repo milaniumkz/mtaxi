@@ -1,3 +1,4 @@
+const { escalateIncidents } = require("./admin_incidents");
 const { requireAdmin } = require("./admin");
 const { expireStalePendingOrdersAsync } = require("./orders");
 const {
@@ -13,12 +14,22 @@ async function runMaintenanceTasks(data = {}, auth) {
   });
 }
 
+let lastIncidentCheck = 0;
+
 async function runMaintenanceTasksInternal(data = {}, options = {}) {
   const flushPush = options.flushPush || flushQueuedPushDeliveriesInternalAsync;
   const expired = await expireStalePendingOrdersAsync({
     ttlMinutes: data.ttlMinutes,
     limit: data.orderLimit,
   });
+  if (Date.now() - lastIncidentCheck >= 60000) {
+    lastIncidentCheck = Date.now();
+    try {
+      await escalateIncidents();
+    } catch (error) {
+      console.error("Incident escalation failed", error.name);
+    }
+  }
   const push = await flushPush({
     limit: data.pushLimit,
   });

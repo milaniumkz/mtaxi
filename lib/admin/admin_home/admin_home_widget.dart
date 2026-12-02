@@ -1,3 +1,4 @@
+import '/admin/crm/admin_crm_workspace.dart';
 import '/backend/uploads/mtaxi_network_image.dart';
 import 'package:flutter/material.dart';
 import '/auth/backend_auth/auth_util.dart';
@@ -948,6 +949,11 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
         children: [
           _buildAdminTopBar(context),
           const SizedBox(height: 18),
+          Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
+            onPressed: () => openCrmWorkspace(context),
+            icon: const Icon(Icons.workspaces_outline),
+            label: const Text('Сверка, инциденты и права'))),
+          const SizedBox(height: 12),
           _buildDashboard(context),
           const KaspiRequestsBanner(),
           const KaspiPosConnectionCard(),

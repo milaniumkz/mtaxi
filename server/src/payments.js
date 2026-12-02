@@ -1,3 +1,4 @@
+const { commissionCash } = require("./commission_cash");
 const { enforceDriverMinimumBalance, hasMinimumDriverBalance } = require("./driver_availability");
 const { queueAdminEventInStore } = require("./admin_events");
 const { moneyStatsScope } = require("./store/scopes");
@@ -534,7 +535,7 @@ function failDriverTopUpPaymentInStore(store, data) {
     balanceAfter: null,
   });
   queueAdminEventInStore(store, "PAYMENT_CANCELLED", "Оплата отменена или отклонена",
-    `${payment.amount} ₸ · ${payment.paymentId}`, `payment_cancelled:${payment.id}`);
+    `${payment.amount} ₸ · ${payment.paymentId}`, `payment_cancelled:${payment.id}`, "adminHome", `payment/${payment.paymentId}`);
   return {
     success: true,
     code: "PAYMENT_FAILED",
@@ -853,25 +854,17 @@ async function getMoneyStatsAsync(data = {}, auth) {
     let pendingTopUps = 0;
     let withdrawals = 0;
     let pendingWithdrawals = 0;
-    const cashPart = (entry, amount, refund = false) => {
-      const cash = asNumber(entry.cashAmount);
-      const before = asNumber(entry.balanceBefore);
-      const after = asNumber(entry.balanceAfter);
-      const bonus = asNumber(entry.bonusAmount);
-      const delta = before != null && after != null ? (refund ? after - before : before - after) : null;
-      return Math.max(0, Math.min(amount, cash ?? (bonus == null ? delta ?? 0 : amount - bonus)));
-    };
     for (const entry of ledger) {
       const amount = asNumber(entry.amount) || 0;
       byType[entry.type] = (byType[entry.type] || 0) + amount;
       if (entry.type === "driver_top_up") topUps += amount;
       if (entry.type === "order_commission") {
         orderCommissions += amount;
-        cashCommissionCharged += cashPart(entry, amount);
+        cashCommissionCharged += commissionCash(entry) ?? 0;
       }
       if (entry.type === "order_commission_refund") {
         refunds += amount;
-        cashCommissionRefunded += cashPart(entry, amount, true);
+        cashCommissionRefunded += commissionCash(entry) ?? 0;
       }
       if (entry.type === "payment_failed") failedTopUps += amount;
       if (entry.type === "driver_withdrawal") withdrawals += amount;

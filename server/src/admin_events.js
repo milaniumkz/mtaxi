@@ -1,6 +1,6 @@
 const { readStoreAsync, withStoreAsync } = require("./store");
 
-function queueAdminEventInStore(store, type, title, body, dedupeKey, page = "adminNotifications") {
+function queueAdminEventInStore(store, type, title, body, dedupeKey, page = "adminNotifications", incidentTarget = "") {
   const targetUserIds = store.users.filter((user) => user.role === "admin" && !user.blocked)
     .map((user) => user.id);
   if (!targetUserIds.length) return;
@@ -9,7 +9,7 @@ function queueAdminEventInStore(store, type, title, body, dedupeKey, page = "adm
   const { createPushNotificationInStore } = require("./push");
   const queued = createPushNotificationInStore(store, {
     type, title, body, dedupeKey, targetRole: "admin", targetUserIds, initialPageName: page,
-    dataPayload: { adminOperational: true, targetRole: "admin", type, initialPageName: page, title, body },
+    dataPayload: { adminOperational: true, ...(incidentTarget ? { incidentTarget } : {}), targetRole: "admin", type, initialPageName: page, title, body },
   });
   if (queued.notification) queued.notification.dataPayload.notificationId = queued.notificationId;
   return queued;
