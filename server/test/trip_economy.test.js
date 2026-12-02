@@ -571,6 +571,7 @@ test("admin dashboard counts monetary commission and only commission refunds in 
   await write((s) => {
     u(s, p.id).createdAt = day;
     u(s, d.id).createdAt = day;
+    u(s, x.id).createdAt = day;
     s.ledger = [
       { id: "money-charge", type: "order_commission", amount: 100, cashAmount: 40, createdAt: day },
       { id: "bonus-charge", type: "order_commission", amount: 60, cashAmount: 0, createdAt: day },
@@ -591,7 +592,7 @@ test("admin dashboard counts monetary commission and only commission refunds in 
   assert.equal(result.totals.netCashCommission, 45);
   assert.equal(result.totals.topUps, 1000);
   assert.equal(result.dashboard.newDrivers, 1);
-  assert.equal(result.dashboard.newPassengers, 1);
+  assert.equal(result.dashboard.newPassengers, 2);
   assert.equal(result.ledger, undefined);
   assert.equal((await getMoneyStatsAsync(dates, auth(p))).success, false);
 });

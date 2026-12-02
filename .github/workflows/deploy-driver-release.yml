@@ -1,5 +1,5 @@
 name: Deploy web and backend without APK
-# Release MTaxi with PostgreSQL fixtures that explicitly enter driver mode.
+# Deploy the verified MTaxi administration and driver availability release.
 on:
   push:
     branches: [codex/full-audit-20261023]
