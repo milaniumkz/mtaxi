@@ -1,5 +1,5 @@
 name: Deploy web and backend without APK
-# Deploy driver assignment, passenger-mode notification and availability fixes.
+# Deploy driver order fixes with compatibility for legacy driver availability records.
 on:
   push:
     branches: [codex/full-audit-20261023]

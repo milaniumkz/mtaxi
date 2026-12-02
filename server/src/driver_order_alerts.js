@@ -1,7 +1,12 @@
 const {meters}=require('./trip_automation');
 const NEW_ORDER_EVENTS=new Set(['ORDER_CREATED','ORDER_AVAILABLE']);
 function newOrderNotification(n){return n.targetRole==='driver'&&NEW_ORDER_EVENTS.has(String(n.type||n.eventType||n.dataPayload?.type||'').toUpperCase());}
-function onlineDriver(u){return u && u.isDriver===true && u.statusDriver==='approved' && !u.blocked && !u.hasActiveDriverOrder && u.roleState !== 'PASSENGER' && u.driverOnLine === true;}
+function onlineDriver(user) {
+  return !!user && user.isDriver === true && user.statusDriver === 'approved' &&
+    !user.blocked && !user.hasActiveDriverOrder && user.roleState !== 'PASSENGER' &&
+    (user.driverOnLine === true ||
+      (user.driverOnLine == null && user.roleState === 'DRIVER_ONLINE'));
+}
 function recipientOrderNotification(store,notification,token,now=Date.now()){
  if(!newOrderNotification(notification))return notification;
  const driver=store.users.find(u=>u.id===token.userId);
