@@ -43,6 +43,27 @@ const _routes = [
 ];
 
 void main() {
+  testWidgets('pickup is displayed above destination on the order form',
+      (tester) async {
+    await tester.pumpWidget(_wrap(const DeliveryTaxiMap(
+      enableAutoLocation: false,
+      enableRemoteGeocoding: false,
+      enableTileLayer: false,
+      intercityRoutesOverride: _routes,
+    )));
+    await tester.pumpAndSettle();
+    Finder address(String label) => find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              (widget.decoration?.labelText == label ||
+                  widget.decoration?.hintText == label),
+        );
+    expect(address('Откуда'), findsOneWidget);
+    expect(address('Куда'), findsOneWidget);
+    expect(tester.getTopLeft(address('Откуда')).dy,
+        lessThan(tester.getTopLeft(address('Куда')).dy));
+  });
+
   testWidgets(
       'disabled intercity is hidden and a saved selection falls back to taxi',
       (tester) async {

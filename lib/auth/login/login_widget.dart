@@ -35,6 +35,9 @@ class _LoginWidgetState extends State<LoginWidget> {
   bool _obscure = true;
   bool _accepted = false;
   String _error = '';
+  static const _preferWhatsApp = bool.fromEnvironment('MTAXI_PREFER_WHATSAPP');
+  bool _passwordSelected = false;
+  bool get _useWhatsApp => _preferWhatsApp && !_adminHost && !_passwordSelected;
   bool get _adminHost => kIsWeb && isWebAdminHost();
   String _tr(String ru, String kk) =>
       FFLocalizations.of(context).getVariableText(ruText: ru, kkText: kk);
@@ -150,16 +153,16 @@ class _LoginWidgetState extends State<LoginWidget> {
       final result = whatsapp
           ? await _signInWithWhatsApp(phone)
           : _register
-          ? await backendRegisterWithPassword(
-              phone: phone,
-              password: _password.text,
-            )
-          : await backendPasswordLogin(phone: phone, password: _password.text);
+              ? await backendRegisterWithPassword(
+                  phone: phone,
+                  password: _password.text,
+                )
+              : await backendPasswordLogin(
+                  phone: phone, password: _password.text);
       if (!mounted || result == null) return;
       if (result['success'] != true || result['user'] is! Map) {
         setState(
-          () => _error =
-              result['error']?.toString() ??
+          () => _error = result['error']?.toString() ??
               _tr('Не удалось войти', 'Кіру мүмкін болмады'),
         );
         return;
@@ -176,9 +179,8 @@ class _LoginWidgetState extends State<LoginWidget> {
       AppStateNotifier.instance.updateNotifyOnAuthChange(false);
       AppStateNotifier.instance.update(activeUser);
       FFAppState().phone = phone;
-      FFAppState().pendingRegistrationRole = _register
-          ? _registrationRole!
-          : '';
+      FFAppState().pendingRegistrationRole =
+          _register ? _registrationRole! : '';
       FFAppState().smsKod = 0;
       FFAppState().update(() {});
       TextInput.finishAutofillContext();
@@ -200,23 +202,23 @@ class _LoginWidgetState extends State<LoginWidget> {
   }
 
   Future<void> _recovery() => showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(_tr('Восстановление доступа', 'Кіруді қалпына келтіру')),
-      content: Text(
-        _tr(
-          'Обратитесь к администратору MTaxi. После проверки личности он установит новый пароль. Если у вашего старого аккаунта ещё нет пароля, также обратитесь к администратору.',
-          'MTaxi әкімшісіне хабарласыңыз. Жеке басыңызды тексергеннен кейін ол жаңа құпиясөз орнатады. Ескі аккаунтыңызда құпиясөз болмаса да, әкімшіге хабарласыңыз.',
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(_tr('Восстановление доступа', 'Кіруді қалпына келтіру')),
+          content: Text(
+            _tr(
+              'Обратитесь к администратору MTaxi. После проверки личности он установит новый пароль. Если у вашего старого аккаунта ещё нет пароля, также обратитесь к администратору.',
+              'MTaxi әкімшісіне хабарласыңыз. Жеке басыңызды тексергеннен кейін ол жаңа құпиясөз орнатады. Ескі аккаунтыңызда құпиясөз болмаса да, әкімшіге хабарласыңыз.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
+            ),
+          ],
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('OK'),
-        ),
-      ],
-    ),
-  );
+      );
 
   Future<void> _openRoleOnboardingSheet() async {
     FocusScope.of(context).unfocus();
@@ -302,9 +304,8 @@ class _LoginWidgetState extends State<LoginWidget> {
     final hasProfile = hasCompletedPassengerProfile(resolvedUser);
     final needsDriverFlow = needsDriverRegistration(resolvedUser);
     final driverPendingReview = isDriverRegistrationPendingReview(resolvedUser);
-    final pendingRole = FFAppState().pendingRegistrationRole
-        .trim()
-        .toLowerCase();
+    final pendingRole =
+        FFAppState().pendingRegistrationRole.trim().toLowerCase();
     if (hasProfile && !needsDriverFlow && pendingRole.isNotEmpty) {
       FFAppState().pendingRegistrationRole = '';
       FFAppState().update(() {});
@@ -454,8 +455,9 @@ class _LoginWidgetState extends State<LoginWidget> {
                               _adminHost
                                   ? _tr('Панель управления', 'Басқару панелі')
                                   : _register
-                                  ? _tr('Начнём знакомство', 'Танысайық')
-                                  : _tr('С возвращением', 'Қайта қош келдіңіз'),
+                                      ? _tr('Начнём знакомство', 'Танысайық')
+                                      : _tr('С возвращением',
+                                          'Қайта қош келдіңіз'),
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -469,11 +471,11 @@ class _LoginWidgetState extends State<LoginWidget> {
                         _adminHost
                             ? _tr('Вход в админку', 'Әкімшіге кіру')
                             : _register
-                            ? _tr('Создать аккаунт', 'Аккаунт құру')
-                            : _tr(
-                                'Поехали\nпо вашим делам.',
-                                'Істеріңіз бойынша\nжолға шығайық.',
-                              ),
+                                ? _tr('Создать аккаунт', 'Аккаунт құру')
+                                : _tr(
+                                    'Поехали\nпо вашим делам.',
+                                    'Істеріңіз бойынша\nжолға шығайық.',
+                                  ),
                         style: const TextStyle(
                           fontSize: 31,
                           fontWeight: FontWeight.w700,
@@ -487,15 +489,19 @@ class _LoginWidgetState extends State<LoginWidget> {
                                 'Управляйте заказами, водителями и платежами.',
                                 'Тапсырыстарды, жүргізушілерді және төлемдерді басқарыңыз.',
                               )
-                            : _register
-                            ? _tr(
-                                'Укажите номер телефона и придумайте пароль.',
-                                'Телефон нөмірін көрсетіп, құпиясөз жасаңыз.',
-                              )
-                            : _tr(
-                                'Такси рядом. Войдите, чтобы заказать поездку.',
-                                'Такси жақын жерде. Сапарға тапсырыс беру үшін кіріңіз.',
-                              ),
+                            : _useWhatsApp
+                                ? _tr(
+                                    'Введите номер, чтобы получить код в WhatsApp.',
+                                    'WhatsApp арқылы код алу үшін нөмірді енгізіңіз.')
+                                : _register
+                                    ? _tr(
+                                        'Укажите номер телефона и придумайте пароль.',
+                                        'Телефон нөмірін көрсетіп, құпиясөз жасаңыз.',
+                                      )
+                                    : _tr(
+                                        'Такси рядом. Войдите, чтобы заказать поездку.',
+                                        'Такси жақын жерде. Сапарға тапсырыс беру үшін кіріңіз.',
+                                      ),
                       ),
                       const SizedBox(height: 28),
                       if (_register) ...[
@@ -525,9 +531,9 @@ class _LoginWidgetState extends State<LoginWidget> {
                               onSelected: _busy
                                   ? null
                                   : (_) => setState(() {
-                                      _registrationRole = 'passenger';
-                                      _error = '';
-                                    }),
+                                        _registrationRole = 'passenger';
+                                        _error = '';
+                                      }),
                             ),
                             ChoiceChip(
                               key: const ValueKey('registration-role-driver'),
@@ -541,9 +547,9 @@ class _LoginWidgetState extends State<LoginWidget> {
                               onSelected: _busy
                                   ? null
                                   : (_) => setState(() {
-                                      _registrationRole = 'driver';
-                                      _error = '';
-                                    }),
+                                        _registrationRole = 'driver';
+                                        _error = '';
+                                      }),
                             ),
                           ],
                         ),
@@ -569,80 +575,83 @@ class _LoginWidgetState extends State<LoginWidget> {
                             : null,
                       ),
                       const SizedBox(height: 16),
-                      TextFormField(
-                        key: const ValueKey('login-password'),
-                        controller: _password,
-                        enabled: !_busy,
-                        obscureText: _obscure,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        maxLength: 128,
-                        autofillHints: [
-                          _register
-                              ? AutofillHints.newPassword
-                              : AutofillHints.password,
-                        ],
-                        textInputAction: _register
-                            ? TextInputAction.next
-                            : TextInputAction.done,
-                        onFieldSubmitted: (_) {
-                          if (!_register) _submit();
-                        },
-                        decoration: InputDecoration(
-                          labelText: _tr('Пароль', 'Құпиясөз'),
-                          counterText: '',
-                          helperText: _register
-                              ? _tr('От 8 до 128 символов', '8–128 таңба')
-                              : null,
-                          border: null,
-                          suffixIcon: IconButton(
-                            tooltip: _tr(
-                              'Показать или скрыть пароль',
-                              'Құпиясөзді көрсету немесе жасыру',
-                            ),
-                            onPressed: () =>
-                                setState(() => _obscure = !_obscure),
-                            icon: Icon(
-                              _obscure
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                            ),
-                          ),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty)
-                            return _tr(
-                              'Введите пароль',
-                              'Құпиясөзді енгізіңіз',
-                            );
-                          if (_register && value.trim().length < 8)
-                            return _tr('Минимум 8 символов', 'Кемінде 8 таңба');
-                          return null;
-                        },
-                      ),
-                      if (_register) ...[
-                        const SizedBox(height: 12),
+                      if (!_useWhatsApp)
                         TextFormField(
-                          key: const ValueKey('login-repeat-password'),
-                          controller: _repeat,
+                          key: const ValueKey('login-password'),
+                          controller: _password,
                           enabled: !_busy,
                           obscureText: _obscure,
                           autocorrect: false,
                           enableSuggestions: false,
+                          maxLength: 128,
+                          autofillHints: [
+                            _register
+                                ? AutofillHints.newPassword
+                                : AutofillHints.password,
+                          ],
+                          textInputAction: _register
+                              ? TextInputAction.next
+                              : TextInputAction.done,
+                          onFieldSubmitted: (_) {
+                            if (!_register) _submit();
+                          },
                           decoration: InputDecoration(
-                            labelText: _tr(
-                              'Повторите пароль',
-                              'Құпиясөзді қайталаңыз',
-                            ),
+                            labelText: _tr('Пароль', 'Құпиясөз'),
+                            counterText: '',
+                            helperText: _register
+                                ? _tr('От 8 до 128 символов', '8–128 таңба')
+                                : null,
                             border: null,
+                            suffixIcon: IconButton(
+                              tooltip: _tr(
+                                'Показать или скрыть пароль',
+                                'Құпиясөзді көрсету немесе жасыру',
+                              ),
+                              onPressed: () =>
+                                  setState(() => _obscure = !_obscure),
+                              icon: Icon(
+                                _obscure
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                            ),
                           ),
-                          validator: (value) => value != _password.text
-                              ? _tr(
-                                  'Пароли не совпадают',
-                                  'Құпиясөздер сәйкес емес',
-                                )
-                              : null,
+                          validator: (value) {
+                            if (value == null || value.trim().isEmpty)
+                              return _tr(
+                                'Введите пароль',
+                                'Құпиясөзді енгізіңіз',
+                              );
+                            if (_register && value.trim().length < 8)
+                              return _tr(
+                                  'Минимум 8 символов', 'Кемінде 8 таңба');
+                            return null;
+                          },
                         ),
+                      if (_register) ...[
+                        const SizedBox(height: 12),
+                        if (!_useWhatsApp)
+                          TextFormField(
+                            key: const ValueKey('login-repeat-password'),
+                            controller: _repeat,
+                            enabled: !_busy,
+                            obscureText: _obscure,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            decoration: InputDecoration(
+                              labelText: _tr(
+                                'Повторите пароль',
+                                'Құпиясөзді қайталаңыз',
+                              ),
+                              border: null,
+                            ),
+                            validator: (value) => value != _password.text
+                                ? _tr(
+                                    'Пароли не совпадают',
+                                    'Құпиясөздер сәйкес емес',
+                                  )
+                                : null,
+                          ),
                         CheckboxListTile(
                           controlAffinity: ListTileControlAffinity.leading,
                           contentPadding: EdgeInsets.zero,
@@ -650,7 +659,7 @@ class _LoginWidgetState extends State<LoginWidget> {
                           onChanged: _busy
                               ? null
                               : (value) =>
-                                    setState(() => _accepted = value ?? false),
+                                  setState(() => _accepted = value ?? false),
                           title: Text(
                             _tr(
                               'Принимаю соглашение и оферту, даю согласие на обработку данных и ознакомлен с политикой конфиденциальности',
@@ -682,11 +691,10 @@ class _LoginWidgetState extends State<LoginWidget> {
                             ),
                           ),
                         ),
-                      if (!_adminHost)
+                      if (!_adminHost && !_preferWhatsApp)
                         OutlinedButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _submit(whatsapp: true),
+                          onPressed:
+                              _busy ? null : () => _submit(whatsapp: true),
                           child: const Text('Получить код в WhatsApp'),
                         ),
                       FilledButton(
@@ -695,7 +703,9 @@ class _LoginWidgetState extends State<LoginWidget> {
                           foregroundColor: MTaxiDesign.ink,
                           minimumSize: const Size.fromHeight(52),
                         ),
-                        onPressed: _busy ? null : _submit,
+                        onPressed: _busy
+                            ? null
+                            : () => _submit(whatsapp: _useWhatsApp),
                         child: _busy
                             ? const SizedBox(
                                 width: 22,
@@ -705,12 +715,28 @@ class _LoginWidgetState extends State<LoginWidget> {
                                 ),
                               )
                             : Text(
-                                _register
-                                    ? _tr('Зарегистрироваться', 'Тіркелу')
-                                    : _tr('Войти', 'Кіру'),
+                                _useWhatsApp
+                                    ? _tr('Получить код в WhatsApp',
+                                        'WhatsApp арқылы код алу')
+                                    : _register
+                                        ? _tr('Зарегистрироваться', 'Тіркелу')
+                                        : _tr('Войти', 'Кіру'),
                               ),
                       ),
-                      if (!_register)
+                      if (_preferWhatsApp && !_adminHost)
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() {
+                                    _passwordSelected = !_passwordSelected;
+                                    _error = '';
+                                  }),
+                          child: Text(_useWhatsApp
+                              ? _tr('Войти с паролем', 'Құпиясөзбен кіру')
+                              : _tr('Войти по коду WhatsApp',
+                                  'WhatsApp коды арқылы кіру')),
+                        ),
+                      if (!_register && !_useWhatsApp)
                         TextButton(
                           onPressed: _busy ? null : _recovery,
                           child: Text(
@@ -722,15 +748,15 @@ class _LoginWidgetState extends State<LoginWidget> {
                           onPressed: _busy
                               ? null
                               : () => setState(() {
-                                  _register = !_register;
-                                  _registrationRole = null;
-                                  _error = '';
-                                  _password.clear();
-                                  _repeat.clear();
-                                  final phone = _phone.value;
-                                  _formKey.currentState?.reset();
-                                  _phone.value = phone;
-                                }),
+                                    _register = !_register;
+                                    _registrationRole = null;
+                                    _error = '';
+                                    _password.clear();
+                                    _repeat.clear();
+                                    final phone = _phone.value;
+                                    _formKey.currentState?.reset();
+                                    _phone.value = phone;
+                                  }),
                           child: Text(
                             _register
                                 ? _tr(

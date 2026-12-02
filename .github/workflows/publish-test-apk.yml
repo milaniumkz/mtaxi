@@ -1,0 +1,98 @@
+name: Publish current MTaxi test APK
+on:
+  push:
+    branches: [codex/full-audit-20261023]
+    paths: [.github/workflows/publish-test-apk.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mtaxi-vps
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    env:
+      APP_URL: https://mtaxi.89.126.192.185.sslip.io
+      VPS_HOST: 89.126.192.185
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Prepare pinned SSH connection
+        env:
+          SSHPASS: ${{ secrets.VPS_SSH_PASSWORD }}
+        run: |
+          test -n "$SSHPASS"
+          sudo apt-get update -qq
+          sudo apt-get install -y sshpass
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' '89.126.192.185 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDY8hkshZ0Nhs9jOJzO1aYdJqf2UjZHqpvlnAKDV552G' > ~/.ssh/known_hosts
+      - name: Install pinned Flutter
+        run: |
+          git clone --depth 1 --branch 3.41.2 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 90673a4eef275d1a6692c26ac80d6d746d41a73a
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Inspect recent MTaxi top-up states without issuing a payment
+        env:
+          SSHPASS: ${{ secrets.VPS_SSH_PASSWORD }}
+        run: |
+          sshpass -e ssh -o StrictHostKeyChecking=yes "root@$VPS_HOST" 'cd /opt/mtaxi && docker compose -p mtaxi -f docker-compose.production.yml -f deploy/vps.compose.yml exec -T backend node -' <<'NODE'
+          const {readStoreAsync} = require(process.cwd() + '/src/store');
+          (async () => {
+            const store = await readStoreAsync();
+            const recent = (store.payments || []).filter(p => ['kaspi_qr', 'kaspi_manual'].includes(p.provider))
+              .sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0,5)
+              .map(p => ({ provider:p.provider, status:p.status, hasLink:Boolean(p.paymentUrl),
+                createState:p.kaspiPosCreateState || null, bankState:p.kaspiPosBankState || null,
+                errorCode:/^[A-Z0-9_]{1,80}$/.test(p.kaspiAutoError || '') ? p.kaspiAutoError : null }));
+            console.log('MTAXI_TOPUP_DIAGNOSTICS ' + JSON.stringify({
+              posEnabled:process.env.MTAXI_KASPI_POS_ENABLED === 'true',
+              automaticLinks:process.env.MTAXI_KASPI_POS_AUTO_LINKS === 'true',
+              automaticInvoices:process.env.MTAXI_KASPI_POS_AUTO_INVOICES === 'true', recent }));
+          })().catch(error => { console.error(error.name); process.exitCode=1; });
+          NODE
+      - name: Validate Flutter source and tests
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Preserve test APK signing key between builds
+        env:
+          SSHPASS: ${{ secrets.VPS_SSH_PASSWORD }}
+        run: |
+          umask 077
+          mkdir -p ~/.android
+          if sshpass -e ssh -o StrictHostKeyChecking=yes "root@$VPS_HOST" 'test -f /etc/mtaxi/test-debug.keystore'; then
+            sshpass -e scp -o StrictHostKeyChecking=yes "root@$VPS_HOST:/etc/mtaxi/test-debug.keystore" ~/.android/debug.keystore
+          else
+            echo "Existing signing key missing; refusing to create a replacement" >&2
+            exit 1
+          fi
+      - name: Build phone APK against live HTTPS backend
+        run: bash scripts/build_test_apk.sh "$APP_URL"
+      - name: Verify and publish only the MTaxi APK
+        env:
+          SSHPASS: ${{ secrets.VPS_SSH_PASSWORD }}
+        run: |
+          apksigner_bin="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          . scripts/apk_signing_certificate.sh
+          curl -fsS --retry 2 "$APP_URL/downloads/mtaxi-staging.apk" -o "$RUNNER_TEMP/previous.apk"
+          previous="$("$apksigner_bin" verify --print-certs "$RUNNER_TEMP/previous.apk" | mtaxi_apk_certificate_sha256)"
+          current="$("$apksigner_bin" verify --print-certs output/mtaxi-staging.apk | mtaxi_apk_certificate_sha256)"
+          test "$previous" = "$current"
+          aapt_bin="$(dirname "$apksigner_bin")/aapt"
+          package_of() { "$aapt_bin" dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"; }
+          test "$(package_of "$RUNNER_TEMP/previous.apk")" = com.milanium.mtaxi
+          test "$(package_of output/mtaxi-staging.apk)" = com.milanium.mtaxi
+          node -e 'const fs = require("node:fs"); const [version, build_number] = fs.readFileSync("pubspec.yaml", "utf8").match(/^version: (.+)$/m)[1].split("+"); const apkSha256 = fs.readFileSync("output/mtaxi-staging.apk.sha256", "utf8").split(/\s+/)[0]; fs.writeFileSync("output/test-build.json", JSON.stringify({app_name:"mtaxi",package_name:"com.milanium.mtaxi",version,build_number,revision:process.env.GITHUB_SHA,apkSha256,publishedAt:new Date().toISOString()}));'
+          incoming="/opt/mtaxi-incoming/apk-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          sshpass -e ssh -o StrictHostKeyChecking=yes "root@$VPS_HOST" "install -d -m 700 '$incoming'"
+          sshpass -e scp -o StrictHostKeyChecking=yes deploy/publish_test_apk.sh output/test-build.json output/mtaxi-staging.apk output/mtaxi-staging.apk.sha256 "root@$VPS_HOST:$incoming/"
+          sshpass -e ssh -o StrictHostKeyChecking=yes "root@$VPS_HOST" "bash '$incoming/publish_test_apk.sh' '$incoming' /var/www/mtaxi/downloads"
+          curl -fsS --retry 2 "$APP_URL/downloads/test-build.json?revision=$GITHUB_SHA" | jq -e --arg sha "$GITHUB_SHA" '.revision == $sha'
+          curl -fsSI "$APP_URL/downloads/mtaxi-staging.apk?revision=$GITHUB_SHA"

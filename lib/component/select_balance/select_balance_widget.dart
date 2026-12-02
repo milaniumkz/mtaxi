@@ -35,6 +35,7 @@ class _SelectBalanceWidgetState extends State<SelectBalanceWidget>
   bool _busy = false;
   bool _restoring = true;
   bool _uncertain = false;
+  bool _autoOpenKaspi = false;
   late final String _storageKey;
 
   Future<void> _persist() async {
@@ -160,8 +161,8 @@ class _SelectBalanceWidgetState extends State<SelectBalanceWidget>
       await _persist();
       _timer?.cancel();
       _timer = Timer.periodic(const Duration(seconds: 10), (_) => _refresh());
-      if (_status == 'pending' && _paymentUrl?.isNotEmpty == true)
-        await _openKaspi();
+      _autoOpenKaspi = true;
+      await _openKaspiIfReady();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -187,6 +188,8 @@ class _SelectBalanceWidgetState extends State<SelectBalanceWidget>
         _timer?.cancel();
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove(_storageKey);
+      } else if (mounted) {
+        await _openKaspiIfReady();
       }
     } catch (_) {
       if (mounted)
@@ -214,12 +217,27 @@ class _SelectBalanceWidgetState extends State<SelectBalanceWidget>
       unawaited(_refresh());
   }
 
+  Future<void> _openKaspiIfReady() async {
+    if (!_autoOpenKaspi ||
+        _status != 'pending' ||
+        _paymentUrl?.isNotEmpty != true ||
+        !mounted ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused ||
+        ModalRoute.of(context)?.isCurrent == false) return;
+    _autoOpenKaspi = false;
+    await _openKaspi();
+  }
+
   Future<void> _openKaspi() async {
     final url = Uri.tryParse(_paymentUrl ?? '');
     if (url == null ||
         url.scheme != 'https' ||
         url.host != 'pay.kaspi.kz' ||
-        url.userInfo.isNotEmpty) return;
+        url.userInfo.isNotEmpty) {
+      if (mounted)
+        setState(() => _error = 'Ссылка для оплаты Kaspi недоступна.');
+      return;
+    }
     try {
       final opened = await launchUrl(url,
           mode: kIsWeb
