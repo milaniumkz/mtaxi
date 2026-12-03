@@ -1,3 +1,4 @@
+import '/design/screen_heading.dart';
 import '/utils/kazakhstan_phone_formatter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -256,9 +257,9 @@ class _SelectBalanceWidgetState extends State<SelectBalanceWidget>
 
   String _paymentMessage() {
     if (_status == 'success')
-      return 'Счёт оплачен. Деньги зачислены на баланс.';
+      return 'Деньги зачислены на баланс.';
     if (_bankState == 'cancelled')
-      return 'Счёт отменён. Деньги не зачислялись.';
+      return 'Деньги не зачислялись.';
     if (_bankState == 'expired')
       return 'Срок оплаты счёта истёк. Деньги не зачислялись.';
     if (_status == 'failed')
@@ -269,16 +270,16 @@ class _SelectBalanceWidgetState extends State<SelectBalanceWidget>
       return 'Платёж связан с другой кассой. Обратитесь в поддержку, не создавая повторную оплату.';
     if (_createState == 'unknown' || _createState == 'creating')
       return 'Результат создания платежа уточняется. Не повторяйте оплату. При необходимости обратитесь в поддержку.';
-    if (!_automatic)
-      return 'Заявка отправлена. Ожидайте счёт в Kaspi. После оплаты администратор подтвердит пополнение.';
     if (_automationError != null)
       return 'Проверка временно недоступна. Сервер повторит её автоматически. Если счёт уже пришёл, не создавайте новый.';
+    if (!_automatic)
+      return 'Заявка отправлена. Ожидайте счёт в Kaspi. После оплаты администратор подтвердит пополнение.';
     if (_paymentProvider == 'kaspi_qr')
       return _paymentUrl?.isNotEmpty == true
           ? 'Ссылка готова. Оплатите в Kaspi. После подтверждения банка деньги автоматически поступят на ваш баланс MTaxi.'
           : 'Готовим ссылку для оплаты. Статус обновится автоматически.';
     if (_invoiceStatus == 'sent')
-      return 'Счёт выставлен на ${_phone.text}. Оплатите его в Kaspi.kz. Оплату проверим и зачислим деньги автоматически.';
+      return 'Оплатите счёт на ${_phone.text} в Kaspi.kz. Деньги зачислятся автоматически после проверки.';
     return 'Выставляем счёт на ${_phone.text}. Статус обновится автоматически.';
   }
 
@@ -295,131 +296,206 @@ class _SelectBalanceWidgetState extends State<SelectBalanceWidget>
   Widget build(BuildContext context) {
     String tr(String ru, String kk) =>
         FFLocalizations.of(context).getVariableText(ruText: ru, kkText: kk);
+    final awaitingInvoice = _createState == 'unknown' ||
+        _createState == 'creating';
+    final needsReview = _status == 'pending' &&
+        (awaitingInvoice || _automationError != null);
+    final hasPaymentLink = _paymentUrl?.isNotEmpty == true;
+    final (title, icon) = switch ((_paymentId, _status, _bankState)) {
+      (null, _, _) => (
+          tr('Пополнение баланса', 'Теңгерімді толықтыру'),
+          Icons.account_balance_wallet_outlined
+        ),
+      (_, 'success', _) => (
+          tr('Счёт оплачен', 'Шот төленді'),
+          Icons.check_circle_outline
+        ),
+      (_, _, 'expired') => (
+          tr('Срок оплаты истёк', 'Төлем мерзімі аяқталды'),
+          Icons.timer_off_outlined
+        ),
+      (_, _, 'cancelled') => (
+          tr('Счёт отменён', 'Шот жойылды'),
+          Icons.cancel_outlined
+        ),
+      (_, 'failed', _) => (
+          tr('Оплата отклонена', 'Төлем қабылданбады'),
+          Icons.error_outline
+        ),
+      _ when _automationError == 'KASPI_PAYMENT_BINDING_MISMATCH' => (
+          tr('Нужно проверить платёж', 'Төлемді тексеру қажет'),
+          Icons.error_outline
+        ),
+      _ when _automationError == 'KASPI_INVOICE_UNLINKED' => (
+          tr('Не удалось сверить счёт', 'Шотты салыстыру мүмкін болмады'),
+          Icons.error_outline
+        ),
+      _ when awaitingInvoice => (
+          tr('Статус счёта уточняется', 'Шот мәртебесі анықталуда'),
+          Icons.schedule
+        ),
+      _ when _automationError != null => (
+          tr('Проверка временно недоступна', 'Тексеру уақытша қолжетімсіз'),
+          Icons.sync_problem
+        ),
+      _ when hasPaymentLink => (
+          tr('Ссылка на оплату готова', 'Төлем сілтемесі дайын'),
+          Icons.link
+        ),
+      _ when _invoiceStatus == 'sent' => (
+          tr('Счёт выставлен', 'Шот қойылды'),
+          Icons.receipt_long_outlined
+        ),
+      _ when _automatic => (
+          tr('Проверяем оплату', 'Төлемді тексеріп жатырмыз'),
+          Icons.schedule
+        ),
+      _ => (
+          tr('Заявка отправлена', 'Өтінім жіберілді'),
+          Icons.receipt_long_outlined
+        ),
+    };
+    final section = needsReview
+        ? tr('УТОЧНЕНИЕ СТАТУСА', 'МӘРТЕБЕНІ АНЫҚТАУ')
+        : _paymentId != null && _automatic
+            ? tr('АВТОМАТИЧЕСКОЕ ПОПОЛНЕНИЕ', 'АВТОМАТТЫ ТОЛЫҚТЫРУ')
+            : tr('ОПЛАТА И БОНУСЫ', 'ТӨЛЕМ ЖӘНЕ БОНУСТАР');
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
-          child: Center(
+          child: Align(
+              alignment: Alignment.topCenter,
               child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const MTaxiBrand(),
-                const SizedBox(height: 28),
-                Text(tr('Пополнить счёт', 'Шотты толықтыру'),
-                    style: const TextStyle(
-                        fontSize: 31, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 16),
-                MTaxiCard(
-                    child: Row(children: [
-                  const CircleAvatar(
-                      backgroundColor: Color(0xFFE84339),
-                      foregroundColor: Colors.white,
-                      child: Text('K',
-                          style: TextStyle(fontWeight: FontWeight.w700))),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: Text(
-                          tr('Kaspi · пополнение баланса',
-                              'Kaspi · теңгерімді толықтыру'),
-                          style: const TextStyle(fontWeight: FontWeight.w700))),
-                ])),
-                const SizedBox(height: 16),
-                if (_paymentId == null) ...[
-                  Text(tr(
-                      '1. Укажите номер телефона и сумму.\n2. Нажмите «Пополнить баланс» — откроется оплата Kaspi.\n3. После оплаты деньги поступят на ваш баланс MTaxi автоматически.',
-                      '1. Телефон нөмірі мен соманы енгізіңіз.\n2. «Теңгерімді толықтыру» түймесін басыңыз — Kaspi төлемі ашылады.\n3. Төлемнен кейін ақша MTaxi теңгеріміне автоматты түседі.')),
-                  const SizedBox(height: 16),
-                  TextField(
-                      controller: _phone,
-                      keyboardType: TextInputType.phone,
-                      inputFormatters: const [KazakhstanPhoneFormatter()],
-                      enabled: !_busy && !_uncertain && !_restoring,
-                      decoration: InputDecoration(
-                          labelText: tr('Номер Kaspi', 'Kaspi нөмірі'),
-                          hintText: '+7XXXXXXXXXX')),
-                  const SizedBox(height: 12),
-                  TextField(
-                      controller: _amount,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      enabled: !_busy && !_uncertain && !_restoring,
-                      decoration: InputDecoration(
-                          labelText: tr(
-                              'Сумма пополнения, ₸', 'Толықтыру сомасы, ₸'))),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                      onPressed: _busy || _restoring ? null : _submit,
-                      child: Text(_busy
-                          ? tr('Отправляем…', 'Жіберілуде…')
-                          : _uncertain
-                              ? tr('Повторить проверку заявки',
-                                  'Өтінімді қайта тексеру')
-                              : tr(
-                                  'Пополнить баланс', 'Теңгерімді толықтыру'))),
-                ] else ...[
-                  Text(
-                    '${tr('Сумма заявки', 'Өтінім сомасы')}: ${_amount.text} ₸',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(_paymentMessage()),
-                  if (_status == 'pending' &&
-                      _paymentUrl?.isNotEmpty == true) ...[
-                    FilledButton(
-                        onPressed: _busy ? null : _openKaspi,
-                        child: Text(tr('Открыть Kaspi для оплаты',
-                            'Төлеу үшін Kaspi ашу'))),
-                    TextButton(
-                        onPressed: () => Clipboard.setData(
-                            ClipboardData(text: _paymentUrl!)),
-                        child:
-                            Text(tr('Копировать ссылку', 'Сілтемені көшіру'))),
-                  ],
-                  if (_status == 'pending')
-                    TextButton(
-                        onPressed: _busy ? null : _refresh,
-                        child: Text(tr('Проверить оплату', 'Төлемді тексеру'))),
-                  if (_status == 'success' || _status == 'failed')
-                    TextButton(
-                        onPressed: () {
-                          setState(() {
-                            _paymentId = null;
-                            _paymentUrl = null;
-                            _paymentProvider = null;
-                            _requestKey = const Uuid().v4();
-                            _fingerprint = null;
-                            _status = 'pending';
-                            _automatic = false;
-                            _bankState = null;
-                            _invoiceStatus = null;
-                            _createState = null;
-                            _automationError = null;
-                          });
-                        },
-                        child: Text(tr('Новое пополнение', 'Жаңа толықтыру'))),
-                ],
-                if (_uncertain)
-                  Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(tr(
-                          'Ответ ещё не подтверждён. Повторная проверка использует ту же заявку; сумма и номер сохранены.',
-                          'Жауап әлі расталмады. Қайта тексеру сол өтінімді қолданады; сома мен нөмір сақталған.'))),
-                if (_error != null)
-                  Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(_error!,
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.error))),
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(tr('Закрыть', 'Жабу'))),
-              ]),
-        ),
-      ))),
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Align(
+                            alignment: Alignment.centerLeft,
+                            child: MTaxiBrand(compact: true)),
+                        const SizedBox(height: 12),
+                        MTaxiScreenHeading(
+                          icon: icon,
+                          section: section,
+                          title: title,
+                          description: _paymentId == null ? null : _paymentMessage(),
+                        ),
+                        const SizedBox(height: 10),
+                        if (_paymentId == null) ...[
+                          Text(tr(
+                            'Укажите номер Kaspi и сумму. Баланс обновится после подтверждения оплаты.',
+                            'Kaspi нөмірін және соманы көрсетіңіз. Төлем расталғаннан кейін теңгерім жаңартылады.',
+                          )),
+                          const SizedBox(height: 9),
+                          TextField(
+                              key: const ValueKey('kaspi-topup-amount'),
+                              controller: _amount,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              enabled: !_busy && !_uncertain && !_restoring,
+                              decoration: InputDecoration(
+                                  labelText: tr('Сумма пополнения, ₸',
+                                      'Толықтыру сомасы, ₸'))),
+                          const SizedBox(height: 7),
+                          TextField(
+                              key: const ValueKey('kaspi-topup-phone'),
+                              controller: _phone,
+                              keyboardType: TextInputType.phone,
+                              inputFormatters: const [
+                                KazakhstanPhoneFormatter()
+                              ],
+                              enabled: !_busy && !_uncertain && !_restoring,
+                              decoration: InputDecoration(
+                                  labelText: tr('Номер Kaspi', 'Kaspi нөмірі'),
+                                  hintText: '+7XXXXXXXXXX')),
+                          const SizedBox(height: 8),
+                          FilledButton(
+                              onPressed: _busy || _restoring ? null : _submit,
+                              child: Text(_busy
+                                  ? tr('Отправляем…', 'Жіберілуде…')
+                                  : _uncertain
+                                      ? tr('Повторить проверку заявки',
+                                          'Өтінімді қайта тексеру')
+                                      : tr('Пополнить баланс',
+                                          'Теңгерімді толықтыру'))),
+                        ] else ...[
+                          MTaxiCard(
+                            padding: const EdgeInsets.all(10),
+                            color: MTaxiDesign.selected(context),
+                            child: Row(children: [
+                              Expanded(
+                                child: Text(_status == 'success'
+                                    ? tr('Зачислено', 'Есепке алынды')
+                                    : tr('Сумма пополнения', 'Толықтыру сомасы')),
+                              ),
+                              Text('${_amount.text} ₸',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 19)),
+                            ]),
+                          ),
+                          const SizedBox(height: 7),
+                          if (_status == 'pending' &&
+                              _paymentUrl?.isNotEmpty == true) ...[
+                            FilledButton(
+                                onPressed: _busy ? null : _openKaspi,
+                                child: Text(tr('Открыть Kaspi для оплаты',
+                                    'Төлеу үшін Kaspi ашу'))),
+                            TextButton(
+                                onPressed: () => Clipboard.setData(
+                                    ClipboardData(text: _paymentUrl!)),
+                                child: Text(tr(
+                                    'Копировать ссылку', 'Сілтемені көшіру'))),
+                          ],
+                          if (_status == 'pending')
+                            TextButton(
+                                onPressed: _busy ? null : _refresh,
+                                child: Text(
+                                    tr('Проверить оплату', 'Төлемді тексеру'))),
+                          if (_status == 'success' || _status == 'failed')
+                            TextButton(
+                                onPressed: () {
+                                  setState(() {
+                                    _paymentId = null;
+                                    _paymentUrl = null;
+                                    _paymentProvider = null;
+                                    _requestKey = const Uuid().v4();
+                                    _fingerprint = null;
+                                    _status = 'pending';
+                                    _automatic = false;
+                                    _bankState = null;
+                                    _invoiceStatus = null;
+                                    _createState = null;
+                                    _automationError = null;
+                                  });
+                                },
+                                child: Text(
+                                    tr('Новое пополнение', 'Жаңа толықтыру'))),
+                        ],
+                        if (_uncertain)
+                          Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Text(tr(
+                                  'Ответ ещё не подтверждён. Повторная проверка использует ту же заявку; сумма и номер сохранены.',
+                                  'Жауап әлі расталмады. Қайта тексеру сол өтінімді қолданады; сома мен нөмір сақталған.'))),
+                        if (_error != null)
+                          Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Text(_error!,
+                                  style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .error))),
+                        TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: Text(tr('Закрыть', 'Жабу'))),
+                      ]),
+                ),
+              ))),
     );
   }
 }

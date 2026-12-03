@@ -15,13 +15,13 @@ import '/backend/app_settings/app_settings.dart';
 import '/backend/backend_calls/backend_calls.dart';
 import '/index.dart';
 
-const _mtaxiPageBg = Color(0xFF12051B);
+const _mtaxiPageBg = Color(0xFF143A2D);
 const _mtaxiSurface = Color(0xFFFFFFFF);
-const _mtaxiSurface2 = Color(0xFFF6F2F8);
+const _mtaxiSurface2 = Color(0xFFE5EEE2);
 const _mtaxiMint = Color(0xFF28D8C6);
-const _mtaxiAdminBg = Color(0xFFF4F7F8);
-const _mtaxiAdminText = Color(0xFF17111D);
-const _mtaxiAdminBorder = Color(0xFFE8EDF1);
+const _mtaxiAdminBg = Color(0xFFF1F4EC);
+const _mtaxiAdminText = Color(0xFF153228);
+const _mtaxiAdminBorder = Color(0xFFD3DFD2);
 
 class AdminCollectionWidget extends StatefulWidget {
   const AdminCollectionWidget({

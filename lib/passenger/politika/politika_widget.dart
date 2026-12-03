@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '/design/legal_documents_view.dart';
+import '/design/mtaxi_theme.dart';
 export 'politika_model.dart';
 
 class PolitikaWidget extends StatelessWidget {
@@ -9,7 +10,7 @@ class PolitikaWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Документы MTaxi')),
+        appBar: AppBar(title: const MTaxiBrand(compact: true)),
         body: const SafeArea(child: LegalDocumentsView()),
       );
 }

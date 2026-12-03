@@ -1,3 +1,4 @@
+import '/design/confirmation_dialog.dart';
 import '/backend/uploads/mtaxi_network_image.dart';
 import '/design/mtaxi_theme.dart';
 import '/design/driver_approval.dart';
@@ -14,7 +15,6 @@ import '/backend/uploads/storage.dart';
 import '/component/select_balance/select_balance_widget.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
-import '/flutter_flow/flutter_flow_widgets.dart';
 import '/flutter_flow/upload_data.dart';
 import '/index.dart';
 import 'package:flutter/material.dart';
@@ -24,7 +24,7 @@ export 'profile_model.dart';
 
 const _mtaxiText = Color(0xFF1B242B);
 const _mtaxiMuted = Color(0xFF5C6862);
-const _mtaxiOrange = Color(0xFFE6BD63);
+const _mtaxiOrange = Color(0xFFD5A039);
 
 class ProfileWidget extends StatefulWidget {
   const ProfileWidget({super.key});
@@ -51,6 +51,25 @@ class _ProfileWidgetState extends State<ProfileWidget> {
 
   Future<void> _signOut() async {
     if (_isSigningOut) return;
+    final l10n = FFLocalizations.of(context);
+    final confirmed = await showMTaxiConfirmation(
+      context,
+      icon: Icons.logout,
+      section: l10n.getVariableText(
+        ruText: 'НАВИГАЦИЯ И СВЯЗЬ',
+        kkText: 'БАҒДАР ЖӘНЕ БАЙЛАНЫС',
+      ),
+      title: l10n.getVariableText(
+        ruText: 'Выйти из аккаунта?',
+        kkText: 'Есептік жазбадан шығу керек пе?',
+      ),
+      description: l10n.getVariableText(
+        ruText: 'Для возвращения потребуется снова войти.',
+        kkText: 'Қайта пайдалану үшін жүйеге кіру қажет.',
+      ),
+      action: l10n.getVariableText(ruText: 'Выйти', kkText: 'Шығу'),
+    );
+    if (!mounted || !confirmed || _isSigningOut) return;
     setState(() => _isSigningOut = true);
     final router = GoRouter.of(context);
     router.prepareAuthEvent(true);
@@ -558,9 +577,9 @@ class _ProfileWidgetState extends State<ProfileWidget> {
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceAlt =
-        isDark ? const Color(0xFF243437) : const Color(0xFFF6F2F8);
+        isDark ? const Color(0xFF29463A) : const Color(0xFFF6F2F8);
     final borderColor =
-        isDark ? const Color(0xFF2C3A3F) : const Color(0xFFE8EBE5);
+        isDark ? const Color(0xFF365449) : const Color(0xFFE8EBE5);
     Widget segment({
       required IconData icon,
       required String title,
@@ -757,12 +776,11 @@ class _ProfileWidgetState extends State<ProfileWidget> {
     final balanceTitle = hasDriverDebt ? 'К оплате:' : 'Баланс:';
     final balanceValue = _formatMoneyValue(driverBalance);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = isDark ? const Color(0xFF1B2528) : const Color(0xFFFCFCFA);
-    final surface = isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
-    final textColor = isDark ? Colors.white : _mtaxiText;
-    final mutedColor = isDark ? const Color(0xFF9EA8B0) : _mtaxiMuted;
+    final pageBg = isDark ? const Color(0xFF14261F) : const Color(0xFFF3F3E9);
+    final surface = isDark ? const Color(0xFF20362E) : const Color(0xFFFFFFFF);
+    final mutedColor = isDark ? const Color(0xFFB5CBBF) : _mtaxiMuted;
     final borderColor =
-        isDark ? const Color(0xFF2C3A3F) : const Color(0xFFE8EBE5);
+        isDark ? const Color(0xFF365449) : const Color(0xFFE8EBE5);
     return GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus();
@@ -771,16 +789,33 @@ class _ProfileWidgetState extends State<ProfileWidget> {
       child: Scaffold(
         key: scaffoldKey,
         backgroundColor: pageBg,
+        appBar: AppBar(title: const MTaxiBrand(compact: true)),
         body: SingleChildScrollView(
           primary: false,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-                22, MediaQuery.paddingOf(context).top + 24, 22, 28),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 22),
             child: Column(
               mainAxisSize: MainAxisSize.max,
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
-                Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(FFLocalizations.of(context).getVariableText(
+                      ruText: 'ПРОФИЛЬ И ПОМОЩЬ', kkText: 'ПРОФИЛЬ ЖӘНЕ КӨМЕК'),
+                      style: TextStyle(color: Theme.of(context).colorScheme.primary,
+                        fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 3),
+                    Text(FFLocalizations.of(context).getVariableText(
+                      ruText: isDriverMode ? 'Профиль водителя' : 'Профиль',
+                      kkText: isDriverMode ? 'Жүргізуші профилі' : 'Профиль'),
+                      style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+                const SizedBox(height: 8),
+                MTaxiCard(
+                  padding: const EdgeInsets.all(8),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                   InkWell(
                       borderRadius: BorderRadius.circular(20),
                       onTap: _canChangeProfilePhoto(roleState)
@@ -818,6 +853,7 @@ class _ProfileWidgetState extends State<ProfileWidget> {
                         Text(currentUserDocument?.phoneNumber ?? '')
                       ])),
                 ]),
+                ),
                 if (isDriverRegistrationPendingReview()) ...[
                   const SizedBox(height: 20),
                   MTaxiCard(
@@ -838,137 +874,48 @@ class _ProfileWidgetState extends State<ProfileWidget> {
                                         SupportChatWidget.routeName))));
                           })),
                 ],
-                Column(
-                  mainAxisSize: MainAxisSize.max,
-                  children: [
-                    if (isDriverMode)
-                      Row(
-                        mainAxisSize: MainAxisSize.max,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.max,
-                              children: [
-                                Padding(
-                                  padding: EdgeInsets.all(10.0),
-                                  child: Text(
-                                    balanceTitle,
-                                    style: FlutterFlowTheme.of(context)
-                                        .bodyMedium
-                                        .override(
-                                          font: TextStyle(
-                                            fontFamily: 'Noto Sans',
-                                            fontWeight: FontWeight.bold,
-                                            fontStyle:
-                                                FlutterFlowTheme.of(context)
-                                                    .bodyMedium
-                                                    .fontStyle,
-                                          ),
-                                          color: textColor,
-                                          fontSize: 16.0,
-                                          letterSpacing: 0.0,
-                                          fontWeight: FontWeight.bold,
-                                          fontStyle:
-                                              FlutterFlowTheme.of(context)
-                                                  .bodyMedium
-                                                  .fontStyle,
-                                        ),
-                                  ),
-                                ),
-                                Padding(
-                                  padding: EdgeInsets.all(10.0),
-                                  child: AuthUserStreamWidget(
-                                    builder: (context) => Text(
-                                      balanceValue,
-                                      style: FlutterFlowTheme.of(context)
-                                          .bodyMedium
-                                          .override(
-                                            font: TextStyle(
-                                              fontFamily: 'Noto Sans',
-                                              fontWeight: FontWeight.w800,
-                                              fontStyle:
-                                                  FlutterFlowTheme.of(context)
-                                                      .bodyMedium
-                                                      .fontStyle,
-                                            ),
-                                            color: hasDriverDebt
-                                                ? Colors.red
-                                                : textColor,
-                                            fontSize: 23.0,
-                                            letterSpacing: 0.0,
-                                            fontWeight: FontWeight.w800,
-                                            fontStyle:
-                                                FlutterFlowTheme.of(context)
-                                                    .bodyMedium
-                                                    .fontStyle,
-                                          ),
-                                    ),
-                                  ),
-                                ),
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(8, 18, 8, 14),
-                                  child: FFButtonWidget(
-                                    onPressed: _openDriverTopUpSheet,
-                                    text: 'Пополнить',
-                                    options: FFButtonOptions(
-                                      width: double.infinity,
-                                      height: 50.0,
-                                      padding:
-                                          const EdgeInsetsDirectional.fromSTEB(
-                                              24.0, 0.0, 24.0, 0.0),
-                                      iconPadding:
-                                          const EdgeInsetsDirectional.fromSTEB(
-                                              0.0, 0.0, 0.0, 0.0),
-                                      color: _mtaxiOrange,
-                                      textStyle: FlutterFlowTheme.of(context)
-                                          .titleSmall
-                                          .override(
-                                            font: TextStyle(
-                                              fontFamily: 'Noto Sans',
-                                              fontWeight:
-                                                  FlutterFlowTheme.of(context)
-                                                      .titleSmall
-                                                      .fontWeight,
-                                              fontStyle:
-                                                  FlutterFlowTheme.of(context)
-                                                      .titleSmall
-                                                      .fontStyle,
-                                            ),
-                                            color: MTaxiDesign.ink,
-                                            letterSpacing: 0.0,
-                                            fontWeight:
-                                                FlutterFlowTheme.of(context)
-                                                    .titleSmall
-                                                    .fontWeight,
-                                            fontStyle:
-                                                FlutterFlowTheme.of(context)
-                                                    .titleSmall
-                                                    .fontStyle,
-                                          ),
-                                      elevation: 0.0,
-                                      borderRadius: BorderRadius.circular(8.0),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                if (isDriverMode) ...[
+                  const SizedBox(height: 8),
+                  MTaxiCard(
+                    color: MTaxiDesign.selected(context),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            balanceTitle,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        Flexible(
+                          child: AuthUserStreamWidget(
+                            builder: (_) => Text(
+                              balanceValue,
+                              style: TextStyle(
+                                color: hasDriverDebt
+                                    ? Theme.of(context).colorScheme.error
+                                    : Theme.of(context).colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                        ],
-                      ),
-                  ],
-                ),
+                        ),
+                        Flexible(
+                          child: TextButton(
+                            onPressed: _openDriverTopUpSheet,
+                            child: Text(FFLocalizations.of(context).getVariableText(
+                              ruText: 'Пополнить',
+                              kkText: 'Толықтыру',
+                            )),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(24, 22, 24, 12),
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: borderColor,
-                    ),
-                  ),
                   child: Column(
                     children: [
                       _ProfileMenuItem(
@@ -1073,26 +1020,30 @@ class _ProfileMenuItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : _mtaxiText;
-    final mutedColor = isDark ? const Color(0xFF9EA8B0) : _mtaxiMuted;
+    final mutedColor = isDark ? const Color(0xFFB5CBBF) : _mtaxiMuted;
     return InkWell(
       splashColor: Colors.transparent,
       focusColor: Colors.transparent,
       hoverColor: Colors.transparent,
       highlightColor: Colors.transparent,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: MTaxiDesign.card(context),
+          border: Border.all(color: Theme.of(context).dividerColor),
+          borderRadius: BorderRadius.circular(9),
+        ),
         child: Row(
           children: [
             Container(
-                width: 44,
-                height: 44,
+                width: 33,
+                height: 33,
                 decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF2C383D)
-                        : const Color(0xFFF0F3EC),
-                    borderRadius: BorderRadius.circular(14)),
-                child: Icon(icon, color: textColor)),
+                    color: MTaxiDesign.selected(context),
+                    borderRadius: BorderRadius.circular(7)),
+                child: Icon(icon, color: textColor, size: 18)),
             const SizedBox(width: 12),
             if (badgeCount > 0)
               Container(

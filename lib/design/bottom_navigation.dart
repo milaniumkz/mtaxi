@@ -22,55 +22,51 @@ class MTaxiBottomNavigation extends StatelessWidget {
       tr('История', 'Тарих'),
       tr('Профиль', 'Профиль')
     ];
-    final icons = [driver ? 'car' : 'route', 'wallet', 'clock', 'user'];
+    final icons = [driver ? 'file' : 'car', 'wallet', 'clock', 'user'];
+    final scheme = Theme.of(context).colorScheme;
     return Material(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: SafeArea(
-            top: false,
-            child: Container(
-              decoration: BoxDecoration(
-                  border: Border(
-                      top: BorderSide(color: Theme.of(context).dividerColor))),
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-              child:
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (var i = 0; i < 4; i++)
-                  Expanded(
-                      child: Semantics(
-                          selected: index == i,
-                          button: true,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => onTap(i),
-                            child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 6),
-                                child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 14, vertical: 4),
-                                          decoration: BoxDecoration(
-                                              color: index == i
-                                                  ? MTaxiDesign.gold
-                                                      .withValues(alpha: .28)
-                                                  : Colors.transparent,
-                                              borderRadius:
-                                                  BorderRadius.circular(12)),
-                                          child: MTaxiIcon(icons[i])),
-                                      const SizedBox(height: 4),
-                                      Text(labels[i],
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: index == i
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w400)),
-                                    ])),
-                          )))
-              ]),
-            )));
+      color: MTaxiDesign.card(context),
+      child: SafeArea(
+        top: false,
+        child: Row(children: [
+          for (var i = 0; i < labels.length; i++)
+            Expanded(
+                child: Semantics(
+              selected: index == i,
+              button: true,
+              child: InkWell(
+                onTap: () => onTap(i),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+                  decoration: BoxDecoration(
+                    color: index == i ? MTaxiDesign.selected(context) : null,
+                    border: Border(
+                        top: BorderSide(
+                      color:
+                          index == i ? MTaxiDesign.gold : scheme.outlineVariant,
+                      width: 2,
+                    )),
+                  ),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    MTaxiIcon(icons[i], size: 18, color: scheme.primary),
+                    const SizedBox(height: 3),
+                    Text(labels[i],
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: scheme.onSurface,
+                            fontWeight: index == i
+                                ? FontWeight.w700
+                                : FontWeight.w500)),
+                  ]),
+                ),
+              ),
+            )),
+        ]),
+      ),
+    );
   }
 }
 

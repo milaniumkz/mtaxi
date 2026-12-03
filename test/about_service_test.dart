@@ -13,8 +13,9 @@ void main() {
     await http.runWithClient(() async {
       await tester.pumpWidget(wrap(const AboutWidget(), scale: 2));
       await tester.pumpAndSettle();
-      expect(find.text('Как работает MTaxi'), findsOneWidget);
-      expect(find.text('Укажите маршрут и свою цену'), findsOneWidget);
+      expect(find.text('О приложении'), findsOneWidget);
+      await tester.scrollUntilVisible(
+          find.text('Укажите маршрут и свою цену'), 160);
       await tester.scrollUntilVisible(
           find.text('Документы и контакты оператора'), 350);
       expect(find.text('Документы и контакты оператора').hitTestable(),

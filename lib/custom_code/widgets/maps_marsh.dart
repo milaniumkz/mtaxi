@@ -1,3 +1,4 @@
+import '/design/mtaxi_theme.dart';
 // ignore_for_file: unused_import, unnecessary_import, deprecated_member_use
 
 // Automatic FlutterFlow imports
@@ -229,6 +230,7 @@ class _MapsMarshState extends State<MapsMarsh> {
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
+        backgroundColor: MTaxiDesign.mapBackground(context),
               initialCenter: center,
               initialZoom: points.isEmpty ? 11.0 : _autoZoom(),
               onMapReady: () {
@@ -237,10 +239,13 @@ class _MapsMarshState extends State<MapsMarsh> {
               },
             ),
             children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                maxZoom: 19,
-                userAgentPackageName: 'com.mtaxi.app',
+              ColorFiltered(
+                colorFilter: MTaxiDesign.mapTone(context),
+                child: TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  maxZoom: 19,
+                  userAgentPackageName: 'com.mtaxi.app',
+                ),
               ),
               if (routePoints.isNotEmpty)
                 PolylineLayer(
@@ -248,7 +253,7 @@ class _MapsMarshState extends State<MapsMarsh> {
                     Polyline(
                       points: routePoints,
                       strokeWidth: 4.0,
-                      color: Colors.blueAccent,
+                      color: MTaxiDesign.gold,
                     ),
                   ],
                 ),

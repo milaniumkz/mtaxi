@@ -1,3 +1,5 @@
+import '/design/mtaxi_theme.dart';
+import '/design/screen_heading.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -6,9 +8,6 @@ import 'package:upgrader/upgrader.dart';
 
 import '/backend/app_settings/app_settings.dart';
 import '/flutter_flow/flutter_flow_util.dart';
-
-const _mtaxiMint = Color(0xFF126E68);
-const _mtaxiMuted = Color(0xFF5C6862);
 
 class ForceUpdateGate extends StatefulWidget {
   const ForceUpdateGate({
@@ -159,12 +158,7 @@ class _ForceUpdateGateState extends State<ForceUpdateGate>
     required bool blocking,
     required BuildContext context,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
-    final textColor = isDark ? Colors.white : const Color(0xFF1B242B);
-    final mutedColor = isDark ? const Color(0xFF9EA8B0) : _mtaxiMuted;
-    final borderColor =
-        isDark ? const Color(0xFF2C3A3F) : const Color(0xFFE8EBE5);
+    final l10n = FFLocalizations.of(context);
     final updateMessage = _policy.updateMessage.isNotEmpty
         ? _policy.updateMessage
         : blocking
@@ -187,83 +181,43 @@ class _ForceUpdateGateState extends State<ForceUpdateGate>
             : '';
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 420),
-      child: Card(
-        margin: const EdgeInsets.all(24),
-        color: surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: borderColor),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(14),
+        child: MTaxiCard(
+          padding: const EdgeInsets.all(14),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                blocking
-                    ? FFLocalizations.of(context).getVariableText(
-                        ruText: 'Требуется обновление',
-                        kkText: 'Жаңарту қажет',
-                      )
-                    : FFLocalizations.of(context).getVariableText(
+              MTaxiScreenHeading(
+                icon: Icons.system_update_alt,
+                section: l10n.getVariableText(
+                    ruText: 'ПОДКЛЮЧЕНИЕ', kkText: 'ҚОСЫЛУ'),
+                title: blocking
+                    ? l10n.getVariableText(
+                        ruText: 'Требуется обновление', kkText: 'Жаңарту қажет')
+                    : l10n.getVariableText(
                         ruText: 'Доступно обновление',
-                        kkText: 'Жаңарту қолжетімді',
-                      ),
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: textColor,
-                      fontWeight: FontWeight.w800,
-                    ),
-                textAlign: TextAlign.center,
+                        kkText: 'Жаңарту қолжетімді'),
+                description: updateMessage,
               ),
-              const SizedBox(height: 12),
-              Text(
-                updateMessage,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: mutedColor),
+              const SizedBox(height: 8),
+              Text('$_currentVersion ($_currentBuild) → $targetLabel',
+                  style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 10),
+              FilledButton(
+                onPressed: _openStore,
+                child: Text(l10n.getVariableText(
+                    ruText: 'Обновить', kkText: 'Жаңарту')),
               ),
-              const SizedBox(height: 12),
-              Text(
-                '$_currentVersion ($_currentBuild) → $targetLabel',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: mutedColor,
-                    ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (!blocking)
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _showSoftPrompt = false;
-                        });
-                      },
-                      child: Text(
-                        FFLocalizations.of(context).getVariableText(
-                          ruText: 'Позже',
-                          kkText: 'Кейін',
-                        ),
-                        style: TextStyle(color: mutedColor),
-                      ),
-                    ),
-                  if (!blocking) const SizedBox(width: 8),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _mtaxiMint,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: _openStore,
-                    child: Text(
-                      FFLocalizations.of(context).getVariableText(
-                        ruText: 'Обновить',
-                        kkText: 'Жаңарту',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              if (!blocking) ...[
+                const SizedBox(height: 6),
+                OutlinedButton(
+                  onPressed: () => setState(() => _showSoftPrompt = false),
+                  child: Text(
+                      l10n.getVariableText(ruText: 'Позже', kkText: 'Кейін')),
+                ),
+              ],
             ],
           ),
         ),

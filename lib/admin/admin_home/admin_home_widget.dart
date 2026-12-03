@@ -1,4 +1,5 @@
 import '/admin/crm/admin_crm_workspace.dart';
+import '/design/mtaxi_theme.dart';
 import '/backend/uploads/mtaxi_network_image.dart';
 import 'package:flutter/material.dart';
 import '/auth/backend_auth/auth_util.dart';
@@ -18,12 +19,12 @@ import '/backend/push_notifications/push_notifications_util.dart';
 import '/admin/whatsapp/whatsapp_dialog.dart';
 import '/admin/whatsapp/admin_event_alerts.dart';
 
-const _mtaxiPageBg = Color(0xFF12051B);
+const _mtaxiPageBg = Color(0xFF143A2D);
 const _mtaxiMint = Color(0xFF28D8C6);
-const _mtaxiAdminBg = Color(0xFFF4F7F8);
-const _mtaxiAdminText = Color(0xFF17111D);
-const _mtaxiAdminMuted = Color(0xFF7C7484);
-const _mtaxiAdminBorder = Color(0xFFE8EDF1);
+const _mtaxiAdminBg = Color(0xFFF1F4EC);
+const _mtaxiAdminText = Color(0xFF153228);
+const _mtaxiAdminMuted = Color(0xFF425B50);
+const _mtaxiAdminBorder = Color(0xFFD3DFD2);
 
 class AdminHomeWidget extends StatefulWidget {
   const AdminHomeWidget({super.key});
@@ -798,56 +799,55 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
   Widget _buildAdminSidebar(BuildContext context) {
     return Container(
       width: 244,
-      color: _mtaxiPageBg,
+      color: const Color(0xFFE5EEE2),
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.asset(
-                  'assets/images/app_launcher_icon.png',
-                  width: 34,
-                  height: 34,
-                  fit: BoxFit.cover,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'MTaxi',
-                style: TextStyle(
-                  fontFamily: 'Noto Sans',
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
-                ),
-              ),
-            ],
+          const MTaxiBrand(compact: true),
+          const Text(
+            'Панель управления',
+            style: TextStyle(color: _mtaxiAdminMuted, fontSize: 13),
           ),
-          const SizedBox(height: 28),
-          _adminNavItem(context, Icons.dashboard_outlined, 'Сводка', true),
-          _adminNavItem(context, Icons.verified_user_outlined,
-              'Модерация водителей', false),
-          _adminNavItem(
-              context, Icons.people_alt_outlined, 'Пользователи', false),
-          _adminNavItem(context, Icons.receipt_long_outlined, 'Заказы', false),
-          _adminNavItem(context, Icons.payments_outlined, 'Платежи', false),
-          _adminNavItem(
-              context, Icons.support_agent_outlined, 'Поддержка', false),
-          _adminNavItem(context, Icons.settings_outlined, 'Настройки', false),
-          const Spacer(),
+          const SizedBox(height: 15),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final (icon, label) in const [
+                  (Icons.dashboard_outlined, 'Сводка'),
+                  (Icons.verified_user_outlined, 'Модерация водителей'),
+                  (Icons.receipt_long_outlined, 'Заказы'),
+                  (Icons.people_alt_outlined, 'Пользователи'),
+                  (Icons.payments_outlined, 'Платежи'),
+                  (Icons.outbox_outlined, 'Выводы'),
+                  (Icons.price_change_outlined, 'Тарифы'),
+                  (Icons.alt_route, 'Маршруты'),
+                  (Icons.settings_outlined, 'Настройки'),
+                  (Icons.analytics_outlined, 'Статистика'),
+                  (Icons.account_balance_wallet_outlined, 'Деньги'),
+                  (Icons.campaign_outlined, 'Уведомления'),
+                  (Icons.support_agent_outlined, 'Поддержка'),
+                  (Icons.history, 'Журнал'),
+                  (Icons.qr_code_2, 'Kaspi'),
+                  (Icons.stars_outlined, 'Бонусы'),
+                  (Icons.point_of_sale_outlined, 'Касса'),
+                  (Icons.chat_outlined, 'WhatsApp'),
+                ])
+                  _adminNavItem(context, icon, label, label == 'Сводка'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
           FFButtonWidget(
             onPressed: _signOutAdmin,
             text: 'Выйти',
             options: FFButtonOptions(
               width: double.infinity,
               height: 42,
-              color: Colors.white.withValues(alpha: 0.08),
+              color: const Color(0xFFD3E3D6),
               textStyle: TextStyle(
                 fontFamily: 'Noto Sans',
-                color: Colors.white,
+                color: _mtaxiAdminText,
                 fontWeight: FontWeight.w700,
               ),
               elevation: 0,
@@ -862,24 +862,24 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
   Widget _adminNavItem(
       BuildContext context, IconData icon, String label, bool selected) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 2),
       child: Material(
-        color: selected ? _mtaxiMint : Colors.transparent,
+        color: selected ? const Color(0xFFD3E3D6) : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
           onTap: () => _openAdminSection(label),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             child: Row(children: [
               Icon(icon,
-                  size: 19, color: selected ? _mtaxiPageBg : Colors.white70),
+                  size: 19, color: selected ? _mtaxiPageBg : _mtaxiAdminMuted),
               const SizedBox(width: 10),
               Expanded(
                   child: Text(label,
                       style: TextStyle(
                         fontFamily: 'Noto Sans',
-                        color: selected ? _mtaxiPageBg : Colors.white70,
+                        color: selected ? _mtaxiPageBg : _mtaxiAdminMuted,
                         fontWeight:
                             selected ? FontWeight.w800 : FontWeight.w600,
                         fontSize: 13,
@@ -924,21 +924,58 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
               })).whenComplete(() => _refreshDriverReviewDialog = null);
       return;
     }
-    if (label == 'Поддержка') {
-      context.pushNamed(AdminSupportChatsWidget.routeName);
+    final route = switch (label) {
+      'Поддержка' => AdminSupportChatsWidget.routeName,
+      'Статистика' => AdminDriverStatsWidget.routeName,
+      'Деньги' => AdminMoneyStatsWidget.routeName,
+      'Уведомления' => AdminNotificationsWidget.routeName,
+      _ => null,
+    };
+    if (route != null) {
+      context.pushNamed(route);
+      return;
+    }
+    if (label == 'WhatsApp') {
+      _openWhatsApp();
+      return;
+    }
+    if (label == 'Касса') {
+      showDialog<void>(
+        context: context,
+        builder: (_) => const Dialog(
+          child: SizedBox(
+            width: 580,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(12),
+              child: KaspiPosConnectionCard(),
+            ),
+          ),
+        ),
+      );
       return;
     }
     final collection = switch (label) {
       'Пользователи' => 'users',
       'Заказы' => 'order',
-      'Платежи' => 'payments',
-      'Настройки' => 'appSettings',
+      'Платежи' || 'Kaspi' => 'payments',
+      'Выводы' => 'withdrawals',
+      'Тарифы' => 'City',
+      'Маршруты' => 'routerCityToCity',
+      'Настройки' || 'Бонусы' => 'appSettings',
+      'Журнал' => 'auditLogs',
       _ => null,
     };
     if (collection != null) {
       context.pushNamed(AdminCollectionWidget.routeName,
           queryParameters: {'collection': collection});
     }
+  }
+
+  void _openWhatsApp() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => const WhatsAppDialog(),
+    );
   }
 
   Widget _buildAdminWorkspace(BuildContext context) {
@@ -969,10 +1006,7 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
                   icon: Icons.qr_code_2,
                   title: 'WhatsApp Business',
                   subtitle: 'Подключение и статус отправки кодов',
-                  onTap: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => const WhatsAppDialog(),
-                  ),
+                  onTap: _openWhatsApp,
                 ),
                 _adminActionTile(
                   context,
@@ -1823,7 +1857,7 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
       width: 204,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFFE5EEE2),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: _mtaxiAdminBorder),
         boxShadow: [

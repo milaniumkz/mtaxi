@@ -25,6 +25,10 @@ void main() {
           ..addFont(rootBundle.load('assets/fonts/NotoSans-Regular.ttf'))
           ..addFont(rootBundle.load('assets/fonts/NotoSans-Bold.ttf')))
         .load();
+    await (FontLoader('Liberation Sans')
+          ..addFont(rootBundle.load('assets/fonts/LiberationSans-Regular.ttf'))
+          ..addFont(rootBundle.load('assets/fonts/LiberationSans-Bold.ttf')))
+        .load();
     await (FontLoader('MaterialIcons')
           ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
         .load();
@@ -97,8 +101,10 @@ void main() {
           await tester.tap(find.text('Принять'));
         }
         if (id == 5) {
-          await tester.enterText(find.byType(TextField).at(0), '+77019990011');
-          await tester.enterText(find.byType(TextField).at(1), '1000');
+          await tester.enterText(
+              find.byKey(const ValueKey('kaspi-topup-phone')), '+77019990011');
+          await tester.enterText(
+              find.byKey(const ValueKey('kaspi-topup-amount')), '1000');
           await tester.tap(find.text('Пополнить баланс'));
         }
         if (id == 7) {

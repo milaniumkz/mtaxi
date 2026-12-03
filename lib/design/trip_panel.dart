@@ -15,10 +15,11 @@ class TripPanel extends StatelessWidget {
       this.onAdvance,
       this.onCancel,
       this.busy = false,
-      this.showActions = true});
+      this.showActions = true,
+      this.showHeading = true});
   final Map<String, dynamic> order;
   final int status;
-  final bool driver, busy, showActions;
+  final bool driver, busy, showActions, showHeading;
   final Widget contacts;
   final VoidCallback? onAdvance, onCancel;
   @override
@@ -49,18 +50,49 @@ class TripPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Center(
-              child: Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                      color: Theme.of(context).dividerColor,
-                      borderRadius: BorderRadius.circular(8)))),
-          const SizedBox(height: 20),
-          Text(heading,
-              style:
-                  const TextStyle(fontSize: 27, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 14),
+          if (showHeading) ...[
+            Center(
+                child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                        color: Theme.of(context).dividerColor,
+                        borderRadius: BorderRadius.circular(8)))),
+            const SizedBox(height: 10),
+            Text(heading,
+                style:
+                    const TextStyle(fontSize: 27, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 14),
+          ],
+          MTaxiCard(
+              color: MTaxiDesign.selected(context),
+              padding: const EdgeInsets.all(10),
+              child: Row(children: [
+                const CircleAvatar(
+                    backgroundColor: MTaxiDesign.surface,
+                    foregroundColor: MTaxiDesign.ink,
+                    child: Icon(Icons.person_outline)),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text(
+                          value(
+                              driver ? 'customerName' : 'driverName',
+                              driver
+                                  ? tr('Пассажир', 'Жолаушы')
+                                  : tr('Водитель', 'Жүргізуші')),
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w700)),
+                      if (!driver)
+                        Text([order['driverCar'], order['driverPlate']]
+                            .where((e) =>
+                                e != null && e.toString().trim().isNotEmpty)
+                            .join(' · ')),
+                    ])),
+              ])),
+          const SizedBox(height: 10),
           MTaxiCard(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,32 +112,6 @@ class TripPanel extends StatelessWidget {
                     'kuda', tr('Адрес уточняется', 'Мекенжай нақтылануда'))),
               ])),
           const SizedBox(height: 14),
-          Row(children: [
-            const CircleAvatar(
-                backgroundColor: MTaxiDesign.surface,
-                foregroundColor: MTaxiDesign.ink,
-                child: Icon(Icons.person_outline)),
-            const SizedBox(width: 12),
-            Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text(
-                      value(
-                          driver ? 'customerName' : 'driverName',
-                          driver
-                              ? tr('Пассажир', 'Жолаушы')
-                              : tr('Водитель', 'Жүргізуші')),
-                      style: const TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.w700)),
-                  if (!driver)
-                    Text([order['driverCar'], order['driverPlate']]
-                        .where(
-                            (e) => e != null && e.toString().trim().isNotEmpty)
-                        .join(' · ')),
-                ])),
-          ]),
-          const SizedBox(height: 10),
           contacts,
           const SizedBox(height: 14),
           MTaxiCard(
@@ -145,9 +151,6 @@ class TripPanel extends StatelessWidget {
           const SizedBox(height: 18),
           if (showActions && driver && status >= 2 && status <= 4)
             FilledButton(
-              style: FilledButton.styleFrom(
-                  backgroundColor: MTaxiDesign.ink,
-                  foregroundColor: Colors.white),
               onPressed: busy ? null : onAdvance,
               child: Text(busy
                   ? tr('Подтверждаем…', 'Расталуда…')

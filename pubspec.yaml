@@ -217,6 +217,12 @@ flutter:
           weight: 400
         - asset: assets/fonts/Roboto-Bold.ttf
           weight: 700
+    - family: Liberation Sans
+      fonts:
+        - asset: assets/fonts/LiberationSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/LiberationSans-Bold.ttf
+          weight: 700
     - family: Noto Sans
       fonts:
         - asset: assets/fonts/NotoSans-Regular.ttf

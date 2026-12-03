@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '/backend/backend_calls/backend_calls.dart';
+import '/design/mtaxi_theme.dart';
+import '/design/screen_heading.dart';
 
 Future<void> openTripChat(BuildContext context, String orderDocPath) =>
     Navigator.of(context).push(MaterialPageRoute(
@@ -102,70 +104,86 @@ class _TripChatPageState extends State<TripChatPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Чат поездки')),
-      body: SafeArea(
-          child: Column(children: [
-        const Padding(
-            padding: EdgeInsets.all(10),
-            child: Text('Связь с участником только во время поездки')),
-        Expanded(
-            child: ListView.builder(
-                reverse: true,
-                padding: const EdgeInsets.all(12),
-                itemCount: _messages.length,
-                itemBuilder: (context, index) {
-                  final m = _messages[_messages.length - 1 - index];
-                  final mine = m['mine'] == true;
-                  return Align(
-                      alignment:
-                          mine ? Alignment.centerRight : Alignment.centerLeft,
-                      child: Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.all(12),
-                          constraints: const BoxConstraints(maxWidth: 300),
-                          decoration: BoxDecoration(
+        appBar: AppBar(title: const MTaxiBrand(compact: true)),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MTaxiScreenHeading(
+                    icon: Icons.chat_outlined,
+                    section: 'ЧАТ ПОЕЗДКИ',
+                    title: _closed ? 'Чат поездки закрыт' : 'Чат поездки',
+                    description: _closed
+                        ? 'Поездка завершена. Чат закрыт.'
+                        : 'Связь с участником только во время поездки',
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                      child: MTaxiCard(
+                    padding: const EdgeInsets.all(8),
+                    child: ListView.builder(
+                      reverse: true,
+                      itemCount: _messages.length,
+                      itemBuilder: (context, index) {
+                        final m = _messages[_messages.length - 1 - index];
+                        final mine = m['mine'] == true;
+                        return Align(
+                          alignment: mine
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            constraints: const BoxConstraints(maxWidth: 300),
+                            decoration: BoxDecoration(
                               color: mine
-                                  ? Theme.of(context)
-                                      .colorScheme
-                                      .primaryContainer
-                                  : Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(14)),
-                          child: Text(m['text']?.toString() ?? '')));
-                })),
-        if (_error != null)
-          Padding(
-              padding: const EdgeInsets.all(10),
-              child: Text(_error!,
-                  style:
-                      TextStyle(color: Theme.of(context).colorScheme.error))),
-        if (_closed)
-          const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Поездка завершена. Чат закрыт.'))
-        else
-          Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Expanded(
-                    child: TextField(
-                        controller: _text,
-                        enabled: !_sending,
-                        minLines: 1,
-                        maxLines: 3,
-                        maxLength: 1000,
-                        decoration: const InputDecoration(
-                            hintText: 'Сообщение', counterText: ''))),
-                IconButton(
-                    tooltip: 'Отправить',
-                    onPressed: _sending ? null : _send,
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.send))
-              ])),
-      ])));
+                                  ? MTaxiDesign.selected(context)
+                                  : MTaxiDesign.page(context),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(m['text']?.toString() ?? ''),
+                          ),
+                        );
+                      },
+                    ),
+                  )),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(_error!,
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error)),
+                    ),
+                  if (!_closed) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _text,
+                      enabled: !_sending,
+                      minLines: 1,
+                      maxLines: 3,
+                      maxLength: 1000,
+                      decoration: const InputDecoration(
+                        labelText: 'Сообщение',
+                        hintText: 'Введите текст',
+                        counterText: '',
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    FilledButton(
+                      onPressed: _sending ? null : _send,
+                      child: _sending
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Text('Отправить'),
+                    ),
+                  ],
+                ]),
+          ),
+        ),
+      );
 }

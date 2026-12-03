@@ -122,7 +122,7 @@ class _OrderPreviewState extends State<OrderPreview> {
     return SafeArea(
         top: false,
         child: SingleChildScrollView(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.all(14),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
@@ -138,12 +138,110 @@ class _OrderPreviewState extends State<OrderPreview> {
                             widget.busy ? null : () => Navigator.pop(context),
                         icon: const Icon(Icons.close))
                   ]),
+                  const SizedBox(height: 8),
+                  MTaxiCard(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    child: Column(children: [
+                      _addressRow(context, widget.order['ot'],
+                          tr('Откуда', 'Қайдан'), false),
+                      const Divider(height: 1),
+                      _addressRow(context, widget.order['kuda'],
+                          tr('Куда', 'Қайда'), true),
+                    ]),
+                  ),
+                  for (final field in {
+                    'deliveryItem': tr('Что доставить', 'Не жеткізу керек'),
+                    'comment': tr('Комментарий', 'Түсініктеме'),
+                  }.entries)
+                    if ((widget.order[field.key] ?? '')
+                        .toString()
+                        .trim()
+                        .isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: MTaxiCard(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 8),
+                          child: Row(children: [
+                            MTaxiIcon(
+                                field.key == 'comment' ? 'chat' : 'parcel',
+                                size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                  Text(field.value,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700)),
+                                  Text(widget.order[field.key].toString()),
+                                ])),
+                          ]),
+                        ),
+                      ),
+                  const SizedBox(height: 6),
+                  MTaxiCard(
+                    color: MTaxiDesign.selected(context),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(tr('Цена пассажира', 'Жолаушы бағасы'))),
+                      Text('${widget.order['price'] ?? '—'} ₸',
+                          style: const TextStyle(
+                              fontSize: 20, fontWeight: FontWeight.w700)),
+                    ]),
+                  ),
+                  const SizedBox(height: 8),
+                  if (!widget.unavailable) ...[
+                    FilledButton(
+                        style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(44)),
+                        onPressed: widget.busy ? null : widget.onAccept,
+                        child: Text(widget.busy
+                            ? tr('Подтверждаем…', 'Расталуда…')
+                            : tr('Принять цену пассажира',
+                                'Жолаушы бағасын қабылдау'))),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      for (final increment in driverOfferIncrements(
+                          (widget.order['price'] as num? ?? 500).round()))
+                        Expanded(
+                            child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 3),
+                                child: OutlinedButton(
+                                    key: ValueKey(
+                                        'driver-offer-plus-$increment'),
+                                    style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 2),
+                                        minimumSize: const Size(0, 44)),
+                                    onPressed: widget.busy
+                                        ? null
+                                        : () => widget.onOfferPrice != null
+                                            ? widget.onOfferPrice!(
+                                                (widget.order['price'] as num? ?? 500).round() +
+                                                    increment)
+                                            : widget.onOffer(),
+                                    child: FittedBox(child: Text('+$increment ₸'))))),
+                    ]),
+                    const SizedBox(height: 8),
+                    Text(
+                        tr('Предложение отправится сразу. Дождитесь ответа пассажира.',
+                            'Ұсыныс бірден жіберіледі. Жолаушының жауабын күтіңіз.'),
+                        style: const TextStyle(fontSize: 12)),
+                  ] else
+                    Text(tr('Заказ больше недоступен',
+                        'Тапсырыс енді қолжетімсіз')),
                   const SizedBox(height: 14),
                   if (from != null)
                     ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(10),
                         child: SizedBox(
-                            height: 220,
+                            height: 160,
                             child: FlutterMap(
                                 mapController: _map,
                                 options: MapOptions(
@@ -192,80 +290,27 @@ class _OrderPreviewState extends State<OrderPreview> {
                   if (_routeMessage != null)
                     Text(tr('Маршрут временно недоступен',
                         'Бағыт уақытша қолжетімсіз')),
-                  const SizedBox(height: 20),
-                  Text('${widget.order['price'] ?? '—'} ₸',
-                      style: const TextStyle(
-                          fontSize: 36, fontWeight: FontWeight.w700)),
-                  Text(tr('Цена пассажира', 'Жолаушы бағасы'),
-                      style: const TextStyle(fontSize: 12)),
-                  const SizedBox(height: 20),
-                  MTaxiCard(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                        Text(widget.order['ot']?.toString() ?? '—',
-                            style: const TextStyle(
-                                fontSize: 17, fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 12),
-                        MTaxiDestinationLine(
-                            widget.order['kuda']?.toString() ?? '—')
-                      ])),
-                  if ((widget.order['comment'] ?? '')
-                      .toString()
-                      .isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(widget.order['comment'].toString())
-                  ],
-                  if ((widget.order['deliveryItem'] ?? '')
-                      .toString()
-                      .isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(widget.order['deliveryItem'].toString())
-                  ],
-                  const SizedBox(height: 20),
-                  if (!widget.unavailable) ...[
-                    FilledButton(
-                        style: FilledButton.styleFrom(
-                            backgroundColor: MTaxiDesign.gold,
-                            foregroundColor: MTaxiDesign.ink,
-                            minimumSize: const Size.fromHeight(52)),
-                        onPressed: widget.busy ? null : widget.onAccept,
-                        child: Text(widget.busy
-                            ? tr('Подтверждаем…', 'Расталуда…')
-                            : tr('Принять цену пассажира',
-                                'Жолаушы бағасын қабылдау'))),
-                    const SizedBox(height: 10),
-                    Row(children: [
-                      for (final increment in driverOfferIncrements(
-                          (widget.order['price'] as num? ?? 500).round()))
-                        Expanded(
-                            child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 3),
-                                child: OutlinedButton(
-                                    key: ValueKey(
-                                        'driver-offer-plus-$increment'),
-                                    style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 2),
-                                        minimumSize: const Size(0, 44)),
-                                    onPressed: widget.busy
-                                        ? null
-                                        : () => widget.onOfferPrice != null
-                                            ? widget.onOfferPrice!(
-                                                (widget.order['price'] as num? ?? 500).round() +
-                                                    increment)
-                                            : widget.onOffer(),
-                                    child: FittedBox(child: Text('+$increment ₸'))))),
-                    ]),
-                    const SizedBox(height: 8),
-                    Text(
-                        tr('Предложение отправится сразу. Дождитесь ответа пассажира.',
-                            'Ұсыныс бірден жіберіледі. Жолаушының жауабын күтіңіз.'),
-                        style: const TextStyle(fontSize: 12)),
-                  ] else
-                    Text(tr('Заказ больше недоступен',
-                        'Тапсырыс енді қолжетімсіз')),
                 ])));
+  }
+
+  Widget _addressRow(
+      BuildContext context, Object? address, String label, bool end) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(children: [
+        Icon(end ? Icons.circle : Icons.radio_button_unchecked,
+            size: 12, color: scheme.primary),
+        const SizedBox(width: 10),
+        Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(address?.toString() ?? '—',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(label,
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11)),
+        ])),
+      ]),
+    );
   }
 }

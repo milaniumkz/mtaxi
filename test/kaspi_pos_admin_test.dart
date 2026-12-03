@@ -52,8 +52,8 @@ void main() {
         await tester.pumpWidget(
             wrap(const Scaffold(body: SelectBalanceWidget(passenger: true))));
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField).at(0), '+77019990001');
-        await tester.enterText(find.byType(TextField).at(1), '700');
+        await tester.enterText(find.byKey(const ValueKey('kaspi-topup-phone')), '+77019990001');
+        await tester.enterText(find.byKey(const ValueKey('kaspi-topup-amount')), '700');
         await tester.ensureVisible(find.text('Пополнить баланс'));
         await tester.tap(find.text('Пополнить баланс'));
         await tester.pumpAndSettle();
@@ -157,8 +157,8 @@ void main() {
         await tester.pumpWidget(
             wrap(const Scaffold(body: SelectBalanceWidget(passenger: true))));
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField).at(0), '+77019990001');
-        await tester.enterText(find.byType(TextField).at(1), '500');
+        await tester.enterText(find.byKey(const ValueKey('kaspi-topup-phone')), '+77019990001');
+        await tester.enterText(find.byKey(const ValueKey('kaspi-topup-amount')), '500');
         await tester.ensureVisible(find.text('Пополнить баланс'));
         await tester.tap(find.text('Пополнить баланс'));
         await tester.pumpAndSettle();

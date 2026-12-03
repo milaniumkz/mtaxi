@@ -140,12 +140,12 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
           await tester.pump();
         }
-        expect(find.text('Поездка завершена'), findsOneWidget);
+        expect(find.text(driver ? 'Итог оплаты водителя' : 'Итог поездки'), findsOneWidget);
         for (var i = 0; i < 5; i++) {
           await tester.pump(const Duration(seconds: 1));
           await tester.pump();
         }
-        expect(find.text('Поездка завершена'), findsOneWidget,
+        expect(find.text(driver ? 'Итог оплаты водителя' : 'Итог поездки'), findsOneWidget,
             reason: 'Background status polling must not dismiss the receipt');
         await tester.tap(find.text(driver ? 'К заказам' : 'Позже'));
         for (var i = 0; i < 3; i++) {

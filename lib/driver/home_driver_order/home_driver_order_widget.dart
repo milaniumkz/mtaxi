@@ -1,3 +1,5 @@
+import '/design/mtaxi_theme.dart';
+import '/design/screen_heading.dart';
 import '/trips/driver_position_filter.dart';
 import '/trips/trip_chat.dart';
 import '/design/bottom_navigation.dart';
@@ -13,7 +15,6 @@ import '/backend/backend_calls/backend_calls.dart';
 import '/backend/order_state_compat.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
-import '/flutter_flow/flutter_flow_widgets.dart';
 import '/flutter_flow/instant_timer.dart';
 import 'dart:async';
 import '/index.dart';
@@ -27,10 +28,9 @@ import 'package:latlong2/latlong.dart' as navigation_geo;
 import 'home_driver_order_model.dart';
 export 'home_driver_order_model.dart';
 
-const _mtaxiPageBg = Color(0xFF12051B);
-const _mtaxiMint = Color(0xFF126E68);
+const _mtaxiMint = Color(0xFF104D38);
 const _mtaxiMuted = Color(0xFFB8AFC4);
-const _mtaxiLightMuted = Color(0xFF7C7484);
+const _mtaxiLightMuted = Color(0xFF425B50);
 
 class _DriverAlertEvent {
   const _DriverAlertEvent({
@@ -207,50 +207,42 @@ class _HomeDriverOrderWidgetState extends State<HomeDriverOrderWidget> {
     required String message,
     bool showRetry = false,
   }) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 40.0,
-              height: 40.0,
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  _mtaxiMint,
-                ),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(14),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: MTaxiBrand(compact: true),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: FlutterFlowTheme.of(context)
-                  .bodyMedium
-                  .override(color: _mtaxiMuted),
-            ),
-            if (showRetry) ...[
-              const SizedBox(height: 16),
-              FFButtonWidget(
-                onPressed: _recoverActiveDriverOrderOrLeave,
-                text: _tr(
-                  ru: 'Обновить заказ',
-                  kk: 'Тапсырысты жаңарту',
+              const SizedBox(height: 12),
+              MTaxiScreenHeading(
+                icon: Icons.route_outlined,
+                section: _tr(
+                  ru: 'ПОЕЗДКА В РАБОТЕ',
+                  kk: 'САПАР ОРЫНДАЛУДА',
                 ),
-                options: FFButtonOptions(
-                  height: 42,
-                  width: 180,
-                  color: _mtaxiMint,
-                  textStyle: FlutterFlowTheme.of(context).titleSmall.override(
-                        color: _mtaxiPageBg,
-                        fontWeight: FontWeight.w700,
-                      ),
-                  borderRadius: BorderRadius.circular(10),
-                ),
+                title: message,
               ),
+              const SizedBox(height: 14),
+              const LinearProgressIndicator(),
+              if (showRetry) ...[
+                const SizedBox(height: 14),
+                FilledButton(
+                  onPressed: _recoverActiveDriverOrderOrLeave,
+                  child: Text(_tr(
+                    ru: 'Обновить заказ',
+                    kk: 'Тапсырысты жаңарту',
+                  )),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -1014,11 +1006,11 @@ class _HomeDriverOrderWidgetState extends State<HomeDriverOrderWidget> {
   Widget build(BuildContext context) {
     context.watch<FFAppState>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = isDark ? const Color(0xFF1B2528) : const Color(0xFFFCFCFA);
-    final surface = isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
-    final mutedColor = isDark ? const Color(0xFF9EA8B0) : _mtaxiLightMuted;
+    final pageBg = isDark ? const Color(0xFF14261F) : const Color(0xFFF3F3E9);
+    final surface = isDark ? const Color(0xFF20362E) : const Color(0xFFFFFFFF);
+    final mutedColor = isDark ? const Color(0xFFB5CBBF) : _mtaxiLightMuted;
     final borderColor =
-        isDark ? const Color(0xFF2C3A3F) : const Color(0xFFE8EDF1);
+        isDark ? const Color(0xFF365449) : const Color(0xFFD3DFD2);
     return GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus();

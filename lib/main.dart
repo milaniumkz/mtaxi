@@ -4,6 +4,7 @@ import '/backend/push_notifications/driver_order_notifications.dart';
 import '/trips/driver_background_location.dart';
 import '/trips/wallet_page.dart';
 import '/design/mtaxi_theme.dart';
+import '/design/screen_heading.dart';
 import 'dart:async';
 
 import 'package:provider/provider.dart';
@@ -803,39 +804,30 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 kkText: 'Геолокацияға рұқсат беру',
               );
 
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
+      backgroundColor: MTaxiDesign.page(context),
+      appBar: AppBar(title: const MTaxiBrand(compact: true)),
       body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    Icons.location_off_outlined,
-                    size: 72,
-                    color: FlutterFlowTheme.of(context).error,
+                  MTaxiScreenHeading(
+                    icon: Icons.location_on_outlined,
+                    section: l10n.getVariableText(ruText: 'ПОДКЛЮЧЕНИЕ', kkText: 'ҚОСЫЛУ'),
+                    title: title,
+                    description: message,
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: FlutterFlowTheme.of(context).headlineSmall.override(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: FlutterFlowTheme.of(context).bodyMedium,
-                  ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
                   if (_isCheckingLocationRequirement)
-                    const CircularProgressIndicator()
+                    const Center(child: CircularProgressIndicator())
                   else ...[
                     SizedBox(
                       width: double.infinity,
@@ -846,10 +838,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                         text: primaryLabel,
                         options: FFButtonOptions(
                           height: 48,
-                          color: FlutterFlowTheme.of(context).primary,
+                          color: scheme.primary,
                           textStyle:
                               FlutterFlowTheme.of(context).titleSmall.override(
-                                    color: Colors.white,
+                                    color: scheme.onPrimary,
                                     fontWeight: FontWeight.w600,
                                   ),
                           borderRadius: BorderRadius.circular(12),

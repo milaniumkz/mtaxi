@@ -267,13 +267,13 @@ void main() {
     await http.runWithClient(() async {
       await tester.pumpWidget(wrap(const MeOrderWidget(driver: true)));
       await tester.pumpAndSettle();
-      expect(find.text('Посадка водителя'), findsOneWidget);
-      expect(find.text('Посадка пассажира'), findsNothing);
+      expect(find.textContaining('Посадка водителя'), findsOneWidget);
+      expect(find.textContaining('Посадка пассажира'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(wrap(const MeOrderWidget(driver: false)));
       await tester.pumpAndSettle();
-      expect(find.text('Посадка пассажира'), findsOneWidget);
-      expect(find.text('Посадка водителя'), findsNothing);
+      expect(find.textContaining('Посадка пассажира'), findsOneWidget);
+      expect(find.textContaining('Посадка водителя'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
         () => MockClient((request) async => http.Response(
@@ -335,7 +335,7 @@ void main() {
     await http.runWithClient(() async {
       await tester.pumpWidget(wrap(const SetProfileDriverWidget()));
       await tester.pumpAndSettle();
-      expect(find.text('Шаг 2 из 2'), findsOneWidget);
+      expect(find.text('Фото и документы'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
       expect(find.text('Черновик Водителя'), findsOneWidget);
@@ -351,7 +351,7 @@ void main() {
       activateBackendUser({...user, 'id': 'another-draft-user'});
       await tester.pumpWidget(wrap(const SetProfileDriverWidget()));
       await tester.pumpAndSettle();
-      expect(find.text('Шаг 1 из 2'), findsOneWidget);
+      expect(find.text('Анкета водителя'), findsOneWidget);
       expect(find.text('Черновик Водителя'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -486,8 +486,10 @@ void main() {
       await tester.pumpWidget(
           wrap(const Scaffold(body: SelectBalanceWidget(passenger: true))));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).at(0), '+77019990011');
-      await tester.enterText(find.byType(TextField).at(1), '1000');
+      await tester.enterText(
+          find.byKey(const ValueKey('kaspi-topup-phone')), '+77019990011');
+      await tester.enterText(
+          find.byKey(const ValueKey('kaspi-topup-amount')), '1000');
       await tester.tap(find.text('Пополнить баланс'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
@@ -496,11 +498,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(
           tester
-              .widget<TextField>(find.byType(TextField).at(1))
+              .widget<TextField>(
+                  find.byKey(const ValueKey('kaspi-topup-amount')))
               .controller!
               .text,
           '1000');
-      expect(tester.widget<TextField>(find.byType(TextField).at(1)).enabled,
+      expect(
+          tester
+              .widget<TextField>(
+                  find.byKey(const ValueKey('kaspi-topup-amount')))
+              .enabled,
           isFalse);
       await tester.tap(find.text('Повторить проверку заявки'));
       await tester.pumpAndSettle();

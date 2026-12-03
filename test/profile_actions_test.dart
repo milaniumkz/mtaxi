@@ -124,6 +124,13 @@ void main() {
         } else if (target == 'logout') {
           await tester.ensureVisible(find.text('Выйти из аккаунта'));
           await tester.tap(find.text('Выйти из аккаунта'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Отмена'));
+          await tester.pumpAndSettle();
+          expect(router.routeInformationProvider.value.uri.path, '/profile');
+          await tester.tap(find.text('Выйти из аккаунта'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Выйти'));
           for (var i = 0; i < 4; i++) {
             await tester.pump(const Duration(seconds: 1));
             await tester.pump();

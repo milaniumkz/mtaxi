@@ -74,7 +74,11 @@ void main() {
         'Пользователи': 'users',
         'Заказы': 'order',
         'Платежи': 'payments',
-        'Настройки': 'appSettings'
+        'Выводы': 'withdrawals',
+        'Тарифы': 'City',
+        'Маршруты': 'routerCityToCity',
+        'Настройки': 'appSettings',
+        'Журнал': 'auditLogs',
       }.entries) {
         await tester.tap(find.text(entry.key).first);
         await tester.pump(const Duration(seconds: 1));

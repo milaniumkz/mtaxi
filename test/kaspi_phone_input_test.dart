@@ -13,7 +13,7 @@ void main() {
         wrap(const Scaffold(body: SelectBalanceWidget(passenger: true))));
     await tester.pump();
     final formatter = tester
-        .widget<TextField>(find.byType(TextField).first)
+        .widget<TextField>(find.byKey(const ValueKey('kaspi-topup-phone')))
         .inputFormatters!
         .single;
     for (var i = 0; i < 30; i++) {

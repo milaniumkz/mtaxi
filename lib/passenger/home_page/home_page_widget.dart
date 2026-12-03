@@ -1,3 +1,4 @@
+import '/design/mtaxi_theme.dart';
 import '/trips/passenger_wallet.dart';
 import '/auth/backend_auth/auth_util.dart';
 import '/backend/app_city_tariffs/app_city_tariffs.dart';
@@ -382,10 +383,10 @@ class _HomePageWidgetState extends State<HomePageWidget> {
   @override
   Widget build(BuildContext context) {
     context.watch<FFAppState>();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = isDark ? const Color(0xFF1B2528) : const Color(0xFFFCFCFA);
-    final ctaColor = isDark ? const Color(0xFF28D8C6) : const Color(0xFFE6BD63);
-    const ctaTextColor = Color(0xFF1B242B);
+    final scheme = Theme.of(context).colorScheme;
+    final pageBg = MTaxiDesign.page(context);
+    final ctaColor = scheme.primary;
+    final ctaTextColor = scheme.onPrimary;
     final entryActiveOrderRef = _entryActiveOrderRef ??
         getEffectivePassengerOrderRef(currentUserDocument);
     if (!_entryOrderCheckDone) {
@@ -408,6 +409,7 @@ class _HomePageWidgetState extends State<HomePageWidget> {
     }
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final bottomSafeInset = MediaQuery.paddingOf(context).bottom;
+    final estimate = double.tryParse(FFAppState().price.trim());
     final canSubmitOrder = !_creatingOrder;
 
     return GestureDetector(
@@ -428,7 +430,9 @@ class _HomePageWidgetState extends State<HomePageWidget> {
             intercityEnabled: _intercityEnabled,
             width: MediaQuery.sizeOf(context).width * 1.0,
             height: MediaQuery.sizeOf(context).height,
-            priceText: 'от 500 ₸',
+            priceText: estimate != null && estimate > 0
+                ? formatAppCurrency(estimate)
+                : null,
             initialServiceType: FFAppState().serviceType,
             cityName: _effectiveCity,
             initialToCoords: FFAppState().kudaCoords == null
@@ -735,7 +739,7 @@ class _HomePageWidgetState extends State<HomePageWidget> {
                         '0kzx86tp' /* Заказать */,
                       ),
             options: FFButtonOptions(
-              height: 48.0,
+              height: 44.0,
               padding: EdgeInsetsDirectional.fromSTEB(24.0, 0.0, 24.0, 0.0),
               iconPadding: EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 0.0, 0.0),
               color: ctaColor,
@@ -743,7 +747,7 @@ class _HomePageWidgetState extends State<HomePageWidget> {
               disabledTextColor: ctaTextColor.withValues(alpha: 0.75),
               textStyle: FlutterFlowTheme.of(context).titleSmall.override(
                     font: TextStyle(
-                      fontFamily: 'Noto Sans',
+                      fontFamily: MTaxiDesign.font,
                       fontWeight: FontWeight.w800,
                       fontStyle:
                           FlutterFlowTheme.of(context).titleSmall.fontStyle,

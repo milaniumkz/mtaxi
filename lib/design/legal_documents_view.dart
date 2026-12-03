@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '/backend/backend_session.dart' show mtaxiBackendBaseUrl;
+import '/flutter_flow/internationalization.dart';
+import 'mtaxi_theme.dart';
+import 'screen_heading.dart';
 
 /// A bundled copy keeps the published terms readable without network access.
 class LegalDocumentsView extends StatefulWidget {
@@ -29,30 +32,46 @@ class _LegalDocumentsViewState extends State<LegalDocumentsView> {
           final data = snapshot.data!;
           final operator = data['operator'] as Map;
           final documents = data['documents'] as List;
+          final l10n =
+              Localizations.of<FFLocalizations>(context, FFLocalizations);
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14),
             children: [
-              Text('Правовая информация',
-                  style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 8),
-              Text('Редакция ${data['version']} · ${operator['name']}'),
-              const SizedBox(height: 8),
-              const Text('Откройте документ для чтения. Копии также доступны '
-                  'на сайте без входа в аккаунт.'),
-              const SizedBox(height: 16),
+              MTaxiScreenHeading(
+                icon: Icons.description_outlined,
+                section: l10n?.getVariableText(
+                      ruText: 'ПРОФИЛЬ И ПОМОЩЬ',
+                      kkText: 'ПРОФИЛЬ ЖӘНЕ КӨМЕК',
+                    ) ??
+                    'ПРОФИЛЬ И ПОМОЩЬ',
+                title: l10n?.getVariableText(
+                      ruText: 'Политика и условия',
+                      kkText: 'Саясат пен шарттар',
+                    ) ??
+                    'Политика и условия',
+                description:
+                    'Редакция ${data['version']} · ${operator['name']}',
+              ),
+              const SizedBox(height: 10),
               for (final raw in documents)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text((raw as Map)['title'].toString()),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () =>
-                      Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => _LegalDocumentPage(
-                      document: Map<String, dynamic>.from(raw),
-                      version: data['version'].toString(),
-                      operator: Map<String, dynamic>.from(operator),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: MTaxiCard(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      dense: true,
+                      title: Text((raw as Map)['title'].toString()),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () =>
+                          Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => _LegalDocumentPage(
+                          document: Map<String, dynamic>.from(raw),
+                          version: data['version'].toString(),
+                          operator: Map<String, dynamic>.from(operator),
+                        ),
+                      )),
                     ),
-                  )),
+                  ),
                 ),
               const Divider(),
               SelectableText('${operator['name']} · ИИН ${operator['iin']}\n'

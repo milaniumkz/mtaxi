@@ -35,7 +35,10 @@ class _LoginWidgetState extends State<LoginWidget> {
   bool _obscure = true;
   bool _accepted = false;
   String _error = '';
-  static const _preferWhatsApp = bool.fromEnvironment('MTAXI_PREFER_WHATSAPP');
+  static const _preferWhatsApp = bool.fromEnvironment(
+    'MTAXI_PREFER_WHATSAPP',
+    defaultValue: bool.fromEnvironment('MTAXI_REQUIRE_REMOTE_BACKEND'),
+  );
   bool _passwordSelected = false;
   bool get _useWhatsApp => _preferWhatsApp && !_adminHost && !_passwordSelected;
   bool get _adminHost => kIsWeb && isWebAdminHost();
@@ -424,12 +427,19 @@ class _LoginWidgetState extends State<LoginWidget> {
 
   @override
   Widget build(BuildContext context) {
-    const color = MTaxiDesign.gold;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
+      backgroundColor: MTaxiDesign.page(context),
+      appBar: AppBar(
+        leading: Navigator.of(context).canPop() ? const BackButton() : null,
+        title: const MTaxiBrand(compact: true),
+        shape: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: AutofillGroup(
@@ -438,47 +448,40 @@ class _LoginWidgetState extends State<LoginWidget> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const MTaxiBrand(),
-                      const SizedBox(height: 36),
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: MTaxiDesign.gold.withValues(alpha: .22),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            child: Text(
-                              _adminHost
-                                  ? _tr('Панель управления', 'Басқару панелі')
-                                  : _register
-                                      ? _tr('Начнём знакомство', 'Танысайық')
-                                      : _tr('С возвращением',
-                                          'Қайта қош келдіңіз'),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
+                        child: MTaxiCard(
+                          color: MTaxiDesign.selected(context),
+                          padding: const EdgeInsets.all(8),
+                          child: Icon(_useWhatsApp ? Icons.phone_outlined : Icons.lock_outline,
+                            size: 22, color: scheme.primary),
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 7),
+                      if (!_adminHost) ...[
+                        Text(
+                          _useWhatsApp && !_register
+                              ? _tr('ВХОД И ВОССТАНОВЛЕНИЕ', 'КІРУ ЖӘНЕ ҚАЛПЫНА КЕЛТІРУ')
+                              : _tr('ПОДКЛЮЧЕНИЕ', 'ҚОСЫЛУ'),
+                          style: TextStyle(
+                            color: scheme.primary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                      ],
                       Text(
                         _adminHost
                             ? _tr('Вход в админку', 'Әкімшіге кіру')
                             : _register
                                 ? _tr('Создать аккаунт', 'Аккаунт құру')
-                                : _tr(
-                                    'Поехали\nпо вашим делам.',
-                                    'Істеріңіз бойынша\nжолға шығайық.',
-                                  ),
+                                : _useWhatsApp
+                                    ? _tr('Вход по коду WhatsApp', 'WhatsApp коды арқылы кіру')
+                                    : _tr('С возвращением!', 'Қайта қош келдіңіз!'),
                         style: const TextStyle(
-                          fontSize: 31,
+                          fontSize: 29,
                           fontWeight: FontWeight.w700,
                           height: 1.18,
                         ),
@@ -504,7 +507,7 @@ class _LoginWidgetState extends State<LoginWidget> {
                                         'Такси жақын жерде. Сапарға тапсырыс беру үшін кіріңіз.',
                                       ),
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 14),
                       if (_register) ...[
                         Text(
                           _tr(
@@ -700,9 +703,7 @@ class _LoginWidgetState extends State<LoginWidget> {
                         ),
                       FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: color,
-                          foregroundColor: MTaxiDesign.ink,
-                          minimumSize: const Size.fromHeight(52),
+                          minimumSize: const Size.fromHeight(44),
                         ),
                         onPressed: _busy
                             ? null
@@ -724,8 +725,12 @@ class _LoginWidgetState extends State<LoginWidget> {
                                         : _tr('Войти', 'Кіру'),
                               ),
                       ),
-                      if (_preferWhatsApp && !_adminHost)
-                        TextButton(
+                      if (_preferWhatsApp && !_adminHost) ...[
+                        const SizedBox(height: 6),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: scheme.surface,
+                          ),
                           onPressed: _busy
                               ? null
                               : () => setState(() {
@@ -737,6 +742,7 @@ class _LoginWidgetState extends State<LoginWidget> {
                               : _tr('Войти по коду WhatsApp',
                                   'WhatsApp коды арқылы кіру')),
                         ),
+                      ],
                       if (!_register && !_useWhatsApp)
                         TextButton(
                           onPressed: _busy ? null : _recovery,

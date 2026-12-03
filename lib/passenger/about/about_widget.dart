@@ -1,3 +1,5 @@
+import '/design/mtaxi_theme.dart';
+import '/design/screen_heading.dart';
 import '/backend/app_content/app_content.dart';
 import '/flutter_flow/internationalization.dart';
 import '/passenger/politika/politika_widget.dart';
@@ -20,65 +22,51 @@ class _AboutWidgetState extends State<AboutWidget> {
   String tr(String ru, String kk) =>
       FFLocalizations.of(context).getVariableText(ruText: ru, kkText: kk);
 
-  Widget section(String title, String body, {String? number}) => Card(
-        elevation: 0,
-        margin: const EdgeInsets.only(bottom: 12),
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
+  Widget section(String title, String body) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: MTaxiCard(
+          padding: const EdgeInsets.all(12),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (number != null) ...[
-              Text(number,
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.secondary,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-            ],
             Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Text(body, style: const TextStyle(height: 1.5)),
+            const SizedBox(height: 5),
+            Text(body),
           ]),
         ),
       );
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-            title: Text(tr('Как работает MTaxi', 'MTaxi қалай жұмыс істейді'))),
+        appBar: AppBar(title: const MTaxiBrand(compact: true)),
         body: SafeArea(
-          child: ListView(padding: const EdgeInsets.all(20), children: [
-            const Text('MTaxi',
-                style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            Text(
-              tr('Поездки и доставка в вашем посёлке. Вы согласуете цену до начала поездки.',
-                  'Ауылыңыздағы сапарлар мен жеткізу. Сапар басталғанға дейін бағаны келісесіз.'),
-              style: const TextStyle(fontSize: 17, height: 1.5),
+          child: ListView(padding: const EdgeInsets.all(14), children: [
+            MTaxiScreenHeading(
+              icon: Icons.info_outline,
+              section: tr('ПРОФИЛЬ И ПОМОЩЬ', 'ПРОФИЛЬ ЖӘНЕ КӨМЕК'),
+              title: tr('О приложении', 'Қолданба туралы'),
+              description: tr(
+                'Поездки и доставка в вашем посёлке. Вы согласуете цену до начала поездки.',
+                'Ауылыңыздағы сапарлар мен жеткізу. Сапар басталғанға дейін бағаны келісесіз.',
+              ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
             section(
               tr('Укажите маршрут и свою цену',
                   'Бағыт пен өз бағаңызды көрсетіңіз'),
               tr('Выберите такси или доставку, заполните «Откуда» и «Куда». Минимальная цена местного заказа — 500 ₸. Перед отправкой проверьте сумму и способ оплаты.',
                   'Такси немесе жеткізуді таңдап, «Қайдан» және «Қайда» өрістерін толтырыңыз. Жергілікті тапсырыстың ең төменгі бағасы — 500 ₸. Жіберер алдында сома мен төлем тәсілін тексеріңіз.'),
-              number: '01',
             ),
             section(
               tr('Сравните предложения водителей',
                   'Жүргізушілердің ұсыныстарын салыстырыңыз'),
               tr('Водитель может принять вашу цену или предложить свою. Предложение действует 30 секунд: проверьте цену, данные водителя и расчётное время подачи, затем примите или отклоните его.',
                   'Жүргізуші сіздің бағаңызды қабылдай алады немесе өз бағасын ұсынады. Ұсыныс 30 секунд жарамды: бағаны, жүргізуші туралы мәліметтерді және болжалды келу уақытын тексеріп, қабылдаңыз не бас тартыңыз.'),
-              number: '02',
             ),
             section(
               tr('Следите за подачей и поездкой',
                   'Көліктің келуін және сапарды бақылаңыз'),
               tr('После назначения водителя маршрут и движение показываются на карте. Время подачи зависит от дороги, связи и точности геолокации. При спорном статусе или оплате обратитесь в поддержку.',
                   'Жүргізуші тағайындалғаннан кейін бағыт пен қозғалыс картада көрсетіледі. Келу уақыты жолға, байланысқа және геолокация дәлдігіне байланысты. Мәртебе не төлем бойынша дау болса, қолдау қызметіне жүгініңіз.'),
-              number: '03',
             ),
             section(
               tr('Деньги и бонусы — отдельно',

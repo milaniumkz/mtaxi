@@ -3,8 +3,8 @@ import '/trips/driver_position_filter.dart';
 import '/design/bottom_navigation.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '/design/order_preview.dart';
-import '/design/mtaxi_icon.dart';
 import '/design/mtaxi_theme.dart';
+import '/design/screen_heading.dart';
 import '/backend/push_notifications/push_notifications_util.dart'
     show syncCurrentFcmTokenState;
 import '/backend/push_notifications/driver_order_notifications.dart';
@@ -38,9 +38,8 @@ import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-const _mtaxiMint = Color(0xFF126E68);
+const _mtaxiMint = Color(0xFF104D38);
 const _mtaxiMuted = Color(0xFF5C6862);
-const _mtaxiLightText = Color(0xFF17111D);
 
 class HomeDriverWidget extends StatefulWidget {
   const HomeDriverWidget({
@@ -100,9 +99,14 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
   static const double _minimumDriverBalance = 100;
   bool get _hasMinimumDriverBalance =>
       (currentUserDocument?.balance ?? 0) >= _minimumDriverBalance;
-  bool get _isOnline =>
-      currentUserDocument?.snapshotData['driverOnLine'] == true &&
-      _hasMinimumDriverBalance;
+  bool get _isOnline {
+    final user = currentUserDocument?.snapshotData;
+    final availability = user?['driverOnLine'];
+    final online = availability is bool
+        ? availability
+        : user?['roleState'] == 'DRIVER_ONLINE';
+    return online && _hasMinimumDriverBalance;
+  }
 
   DocumentReference? _authDriverDocRef() {
     final authUid = currentUserUid.trim();
@@ -375,17 +379,6 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
     return 'Расстояние: ${distance.toStringAsFixed(distance >= 10 ? 0 : 1)} км';
   }
 
-  Widget _orderDistanceText(OrderRecord order, {TextStyle? style}) {
-    final label = _orderDistanceLabel(order);
-    if (label == null) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6.0),
-      child: Text(label, style: style),
-    );
-  }
-
   DateTime? _orderDate(OrderRecord order) {
     final dateCreateRaw = order.snapshotData['dateCreate'];
     final createdAtRaw = order.snapshotData['created_at'];
@@ -415,122 +408,46 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
     BuildContext context,
     OrderRecord order,
     String orderType,
-    UsersRecord? passenger,
   ) {
+    final scheme = Theme.of(context).colorScheme;
+    final from = _safeOrderAddress(order, 'ot');
+    final to = _safeOrderAddress(order, 'kuda');
+    final distance = _orderDistanceLabel(order);
     final comment = orderType == 'delivery'
         ? _orderDeliveryItem(order.snapshotData)
         : _orderComment(order.snapshotData, order.comment);
-    final from = _safeOrderAddress(order, 'ot');
-    final to = _safeOrderAddress(order, 'kuda');
-    return MTaxiCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              Text(
-                _orderTypeTitle(orderType),
-                style: const TextStyle(fontSize: 12),
-              ),
-              Text(
-                _orderTimeLabel(context, order),
-                style: const TextStyle(fontSize: 12),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            from,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 10),
-          MTaxiDestinationLine(to),
-          if (_orderDistanceLabel(order) != null) ...[
-            const SizedBox(height: 10),
-        _orderDistanceText(order)
-      ],
-      if (comment.isNotEmpty) ...[const SizedBox(height: 10), Text(comment)],
-      const SizedBox(height: 18),
-      Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 10,
-          children: [
-            Text(formatAppCurrency(order.price),
-                style:
-                    const TextStyle(fontSize: 27, fontWeight: FontWeight.w700)),
-            const DecoratedBox(
-                decoration: BoxDecoration(
-                    color: MTaxiDesign.gold,
-                    borderRadius: BorderRadius.all(Radius.circular(14))),
-                child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    child: Text('Посмотреть',
-                        style: TextStyle(
-                            color: MTaxiDesign.ink,
-                            fontWeight: FontWeight.w700)))),
-          ]),
-    ]));
-  }
-
-  Widget _intercityBadge() {
+    final accent = orderType == 'delivery' ? MTaxiDesign.gold : MTaxiDesign.teal;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.fromLTRB(11, 9, 10, 9),
       decoration: BoxDecoration(
-        color: MTaxiDesign.muted.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: MTaxiDesign.muted),
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: scheme.outlineVariant),
+        boxShadow: [BoxShadow(color: accent, offset: const Offset(-3, 0))],
       ),
-      child: const Text(
-        'МЕЖГОРОД',
-        style: TextStyle(
-          color: MTaxiDesign.muted,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
+      child: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(7),
+          decoration: BoxDecoration(color: MTaxiDesign.selected(context),
+            borderRadius: BorderRadius.circular(7)),
+          child: Icon(orderType == 'delivery' ? Icons.inventory_2_outlined : Icons.receipt_long_outlined,
+            size: 18, color: scheme.primary),
         ),
-      ),
-    );
-  }
-
-  Widget _deliveryBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0xFF126E68).withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF126E68)),
-      ),
-      child: const Text(
-        'ДОСТАВКА',
-        style: TextStyle(
-          color: const Color(0xFF126E68),
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-
-  Widget _taxiBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0xFF126E68).withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF126E68)),
-      ),
-      child: const Text(
-        'ТАКСИ',
-        style: TextStyle(
-          color: const Color(0xFF126E68),
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
+        const SizedBox(width: 9),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${_orderTypeTitle(orderType)} · ${formatAppCurrency(order.price)}',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 3),
+          Text([if (from.isNotEmpty || to.isNotEmpty) '$from → $to', if (distance != null) distance,
+            if (comment.isNotEmpty) comment, _orderTimeLabel(context, order)].join(' · '),
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+        ])),
+        const SizedBox(width: 8),
+        Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.chevron_right, color: scheme.primary),
+          Text('Посмотреть', style: TextStyle(fontSize: 9, color: scheme.primary)),
+        ]),
+      ]),
     );
   }
 
@@ -1052,72 +969,123 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
     }
   }
 
-  Widget _driverFeedShell(Widget child) {
-    final online = _isOnline;
+  Widget _offlineFeed(BuildContext context) {
+    final l10n = FFLocalizations.of(context);
     String tr(String ru, String kk) =>
-        FFLocalizations.of(context).getVariableText(ruText: ru, kkText: kk);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+        l10n.getVariableText(ruText: ru, kkText: kk);
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                runSpacing: 8,
-                children: [
-                  const MTaxiBrand(),
-                  Text(
-                    online
-                        ? tr('На линии', 'Желіде')
-                        : tr('Не на линии', 'Желіде емес'),
-                    style: TextStyle(
-                      color: online
-                          ? MTaxiDesign.teal
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                key: const ValueKey('driver-online-toggle'),
-                onPressed: _availabilityBusy ? null : _toggleAvailability,
-                style: FilledButton.styleFrom(
-                  backgroundColor: online ? MTaxiDesign.ink : MTaxiDesign.gold,
-                  foregroundColor: online ? Colors.white : MTaxiDesign.ink,
-                  minimumSize: const Size.fromHeight(52),
-                ),
-                child: Text(
-                  _availabilityBusy
-                      ? tr('Подтверждаем…', 'Расталуда…')
-                      : online
-                      ? tr('Сойти с линии', 'Желіден шығу')
-                      : tr('Выйти на линию', 'Желіге шығу'),
-                ),
-              ),
-            ],
-          ),
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: MTaxiBrand(compact: true),
         ),
-        Expanded(child: child),
+        const SizedBox(height: 12),
+        MTaxiScreenHeading(
+          icon: Icons.directions_car_outlined,
+          section: tr('ВОДИТЕЛЬ · СМЕНА', 'ЖҮРГІЗУШІ · АУЫСЫМ'),
+          title: tr('Вы не на линии', 'Сіз желіде емессіз'),
+          description: _hasMinimumDriverBalance
+              ? tr(
+                  'Выйдите на линию, чтобы видеть заказы рядом.',
+                  'Жақын маңдағы тапсырыстарды көру үшін желіге шығыңыз.',
+                )
+              : tr(
+                  'Для выхода на линию пополните баланс минимум до 100 ₸.',
+                  'Желіге шығу үшін теңгерімді кемінде 100 ₸-ге дейін толықтырыңыз.',
+                ),
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          key: const ValueKey('driver-online-toggle'),
+          onPressed: _availabilityBusy || !_hasMinimumDriverBalance
+              ? null
+              : _toggleAvailability,
+          child: Text(_availabilityBusy
+              ? tr('Подтверждаем…', 'Расталуда…')
+              : tr('Выйти на линию', 'Желіге шығу')),
+        ),
       ],
     );
+  }
+
+  Widget _driverFeedShell(Widget child) {
+    final online = _isOnline;
+    final scheme = Theme.of(context).colorScheme;
+    final city = currentUserDocument?.city.trim() ?? '';
+    String tr(String ru, String kk) =>
+        FFLocalizations.of(context).getVariableText(ruText: ru, kkText: kk);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [MTaxiDesign.ink, MTaxiDesign.forest]),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            const DefaultTextStyle(style: TextStyle(color: MTaxiDesign.paper),
+              child: MTaxiBrand(compact: true)),
+            if (city.isNotEmpty)
+              Flexible(child: DecoratedBox(
+                decoration: BoxDecoration(color: MTaxiDesign.paper, borderRadius: BorderRadius.circular(7)),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  child: Text(city, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: MTaxiDesign.forest, fontSize: 12, fontWeight: FontWeight.w700))),
+              )),
+          ]),
+          const SizedBox(height: 6),
+          Text(tr('ВОДИТЕЛЬ · СМЕНА', 'ЖҮРГІЗУШІ · АУЫСЫМ'),
+            style: const TextStyle(color: MTaxiDesign.gold, fontSize: 10,
+              fontWeight: FontWeight.w700, letterSpacing: 1)),
+          const SizedBox(height: 2),
+          Text(tr('Лента заказов', 'Тапсырыстар тізімі'),
+            style: const TextStyle(color: MTaxiDesign.paper, fontSize: 26, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: MTaxiCard(
+              color: MTaxiDesign.nightSelected,
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('Денежный счёт', 'Ақша шоты'),
+                  style: const TextStyle(color: MTaxiDesign.paper, fontSize: 12)),
+                Text(formatAppCurrency(currentUserDocument?.balance ?? 0),
+                  style: const TextStyle(color: MTaxiDesign.gold, fontWeight: FontWeight.w700)),
+              ]),
+            )),
+            const SizedBox(width: 8),
+            Expanded(child: FilledButton(
+              key: const ValueKey('driver-online-toggle'),
+              onPressed: _availabilityBusy ? null : _toggleAvailability,
+              style: FilledButton.styleFrom(
+                backgroundColor: online ? MTaxiDesign.nightSelected : scheme.primary,
+                foregroundColor: online ? MTaxiDesign.paper : scheme.onPrimary,
+                minimumSize: const Size(0, 46),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                side: const BorderSide(color: MTaxiDesign.nightSelected),
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(online ? tr('На линии', 'Желіде') : tr('Не на линии', 'Желіде емес'),
+                  style: const TextStyle(fontSize: 12)),
+                Text(_availabilityBusy ? tr('Подтверждаем…', 'Расталуда…') :
+                  online ? tr('Сойти с линии', 'Желіден шығу') : tr('Выйти на линию', 'Желіге шығу'),
+                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+              ]),
+            )),
+          ]),
+        ]),
+      ),
+      Expanded(child: child),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
     context.watch<FFAppState>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = isDark ? const Color(0xFF1B2528) : const Color(0xFFFCFCFA);
-    final surface = isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
-    final textColor = isDark ? Colors.white : _mtaxiLightText;
-    final mutedColor = isDark ? const Color(0xFF9EA8B0) : _mtaxiMuted;
-    final borderColor =
-        isDark ? const Color(0xFF2C3A3F) : const Color(0xFFE8EDF1);
+    final pageBg = isDark ? const Color(0xFF14261F) : const Color(0xFFF3F3E9);
+    final surface = isDark ? const Color(0xFF20362E) : const Color(0xFFFFFFFF);
+    final mutedColor = isDark ? const Color(0xFFB5CBBF) : _mtaxiMuted;
     if (!UserModeResolver.canOpenDriverScreens(currentUserDocument)) {
       if (_shouldHoldDriverFlowDuringSync()) {
         _recoverActiveDriverOrderIfNeeded();
@@ -1303,8 +1271,11 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                   ),
                 );
               }
+              if (!_isOnline && !shouldRecoverDriverOrderInBackground) {
+                return _offlineFeed(context);
+              }
               final orderStream = _driverOrderStream();
-                      return _driverFeedShell(StreamBuilder<List<OrderRecord>>(
+              return _driverFeedShell(StreamBuilder<List<OrderRecord>>(
                   stream: orderStream,
                   initialData: const [],
                   builder: (context, snapshot) {
@@ -1463,79 +1434,65 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                       mainAxisSize: MainAxisSize.max,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: Row(
-                                    children: [
-                                      for (final entry in <String?, String>{
-                                        null: 'Все',
-                                        'taxi': 'Такси',
-                                        'delivery': 'Доставка',
-                                      }.entries)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            right: 8,
-                                          ),
-                                          child: ChoiceChip(
-                                            label: Text(entry.value),
-                                            selected: _feedType == entry.key,
-                                            selectedColor: MTaxiDesign.gold,
-                                            onSelected: (_) => setState(
-                                              () => _feedType = entry.key,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
+                          child: DriverBonusCard(),
                         ),
-                        const DriverBonusCard(),
-                        Container(
-                          height: 58,
-                          color: surface,
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Заказы рядом',
-                            style: FlutterFlowTheme.of(context).titleLarge
-                                .override(
-                                  color: textColor,
-                                  fontWeight: FontWeight.w800,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+                          child: Row(children: [
+                            for (final entry in <String?, String>{
+                              null: 'Все',
+                              'taxi': 'Такси',
+                              'delivery': 'Доставка',
+                            }.entries)
+                              Expanded(child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 2),
+                                child: ChoiceChip(
+                                  label: Center(child: Text(entry.value, textAlign: TextAlign.center)),
+                                  labelPadding: EdgeInsets.zero,
+                                  selected: _feedType == entry.key,
+                                  selectedColor: MTaxiDesign.selected(context),
+                                  backgroundColor: surface,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    side: BorderSide(color: Theme.of(context).dividerColor),
+                                  ),
+                                  onSelected: (_) => setState(() => _feedType = entry.key),
                                 ),
-                          ),
+                              )),
+                          ]),
                         ),
                         if (displayOrders.isEmpty)
                           Expanded(
-                            child: Center(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
+                            child: ListView(
+                              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                              children: [
+                                MTaxiScreenHeading(
+                                  icon: Icons.search_outlined,
+                                  section: FFLocalizations.of(context)
+                                      .getVariableText(
+                                        ruText: 'ВОДИТЕЛЬ · СМЕНА',
+                                        kkText: 'ЖҮРГІЗУШІ · АУЫСЫМ',
+                                      ),
+                                  title: FFLocalizations.of(context)
+                                      .getVariableText(
+                                        ruText: 'Нет заказов рядом',
+                                        kkText: 'Маңайда тапсырыс жоқ',
+                                      ),
+                                  description: _emptyText(context),
                                 ),
-                                child: Text(
-                                  _emptyText(context),
-                                  textAlign: TextAlign.center,
-                                  style: FlutterFlowTheme.of(
-                                    context,
-                                  ).bodyMedium.override(color: mutedColor),
-                                ),
-                              ),
+                              ],
                             ),
                           )
                         else
                           Expanded(
                             child: ListView.builder(
                               padding: const EdgeInsets.fromLTRB(
-                                22,
-                                12,
-                                22,
-                                24,
+                                14,
+                                4,
+                                14,
+                                16,
                               ),
                               itemCount: displayOrders.length,
                               itemBuilder: (context, driverIndex) {
@@ -1546,7 +1503,7 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                         as String?) ??
                                     'taxi';
                                 return Padding(
-                                  padding: const EdgeInsets.only(bottom: 24.0),
+                                  padding: const EdgeInsets.only(bottom: 8.0),
                                   child: InkWell(
                                     splashColor: Colors.transparent,
                                     focusColor: Colors.transparent,
@@ -1875,95 +1832,8 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                         },
                                       ).then((value) => safeSetState(() {}));
                                     },
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: surface,
-                                        borderRadius: BorderRadius.circular(
-                                          12.0,
-                                        ),
-                                        border: Border.all(color: borderColor),
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.max,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          Row(
-                                            mainAxisSize: MainAxisSize.max,
-                                            children: [
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.fromLTRB(
-                                                      12,
-                                                      10,
-                                                      6,
-                                                      8,
-                                                    ),
-                                                child: Text(
-                                                  _orderTimeLabel(
-                                                    context,
-                                                    driverOrderRecord,
-                                                  ),
-                                                  style:
-                                                      FlutterFlowTheme.of(
-                                                        context,
-                                                      ).bodyMedium.override(
-                                                        font: TextStyle(
-                                                          fontFamily:
-                                                              'Noto Sans',
-                                                          fontWeight:
-                                                              FlutterFlowTheme.of(
-                                                                    context,
-                                                                  )
-                                                                  .bodyMedium
-                                                                  .fontWeight,
-                                                          fontStyle:
-                                                              FlutterFlowTheme.of(
-                                                                    context,
-                                                                  )
-                                                                  .bodyMedium
-                                                                  .fontStyle,
-                                                        ),
-                                                        fontSize: 12.0,
-                                                        color: _mtaxiMuted,
-                                                        letterSpacing: 0.0,
-                                                        fontWeight:
-                                                            FlutterFlowTheme.of(
-                                                                  context,
-                                                                )
-                                                                .bodyMedium
-                                                                .fontWeight,
-                                                        fontStyle:
-                                                            FlutterFlowTheme.of(
-                                                                  context,
-                                                                )
-                                                                .bodyMedium
-                                                                .fontStyle,
-                                                      ),
-                                                ),
-                                              ),
-                                              if (orderType == 'intercity') ...[
-                                                const SizedBox(width: 4),
-                                                _intercityBadge(),
-                                              ],
-                                              if (orderType == 'delivery') ...[
-                                                const SizedBox(width: 4),
-                                                _deliveryBadge(),
-                                              ],
-                                              if (orderType == 'taxi') ...[
-                                                const SizedBox(width: 4),
-                                                _taxiBadge(),
-                                              ],
-                                            ],
-                                          ),
-                                          _buildDriverOrderSummary(
-                                            context,
-                                            driverOrderRecord,
-                                            orderType,
-                                            null,
-                                          ),
-                                        ],
-                                      ),
+                                    child: _buildDriverOrderSummary(
+                                      context, driverOrderRecord, orderType,
                                     ),
                                   ),
                                 );

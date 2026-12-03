@@ -1542,10 +1542,19 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
     final suggestions =
         _activeField == 'from' ? _fromSuggestions : _toSuggestions;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final editingAddress = keyboard && _editorOpen;
+    final hasRoute = _fromLocation != null && _toLocation != null;
+    final sheetTitle = editingAddress
+        ? (_activeField == 'from' ? _tr('Откуда забрать?', 'Қайдан алып кету керек?')
+            : _tr('Куда поедем?', 'Қайда барамыз?'))
+        : _serviceType == 'delivery' ? _tr('Доставка', 'Жеткізу')
+            : hasRoute ? _tr('Ваша поездка', 'Сіздің сапарыңыз')
+                : _tr('Куда поедем?', 'Қайда барамыз?');
     final scheme = Theme.of(context).colorScheme;
     Widget map = FlutterMap(
       mapController: _mapController,
       options: MapOptions(
+        backgroundColor: MTaxiDesign.mapBackground(context),
         initialCenter: _fromLocation ?? _defaultCenter,
         initialZoom: _currentZoom,
         minZoom: 5,
@@ -1556,10 +1565,13 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
       ),
       children: [
         if (widget.enableTileLayer)
-          TileLayer(
+          ColorFiltered(
+            colorFilter: MTaxiDesign.mapTone(context),
+            child: TileLayer(
               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName: 'com.mtaxi.app',
               maxZoom: 19),
+          ),
         if (_routePoints.isNotEmpty)
           PolylineLayer(polylines: [
             Polyline(
@@ -1587,7 +1599,7 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
                 child: const Icon(Icons.location_on,
                     color: MTaxiDesign.teal, size: 40)),
         ]),
-        const MTaxiMapAttribution(),
+        const MTaxiMapAttribution(alignment: Alignment.bottomLeft),
       ],
     );
     if (widget.enableTestMapTap)
@@ -1601,15 +1613,48 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
         Expanded(
             child: Stack(children: [
           Positioned.fill(child: map),
-          const Positioned(top: 30, left: 22, child: MTaxiBrand()),
+          Positioned(
+            top: 10, left: 12, right: 12,
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              MTaxiCard(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text('MTaxi', style: TextStyle(color: scheme.primary,
+                  fontSize: 23, fontWeight: FontWeight.w700, letterSpacing: -1.2))),
+              if ((widget.cityName ?? '').trim().isNotEmpty)
+                Flexible(child: MTaxiCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.location_on_outlined, color: scheme.primary, size: 15),
+                    const SizedBox(width: 4),
+                    Flexible(child: Text(widget.cityName!.trim(), overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: scheme.primary, fontSize: 12, fontWeight: FontWeight.w700))),
+                  ]),
+                )),
+            ]),
+          ),
           if (_isLoading || _isRouteLoading)
             const Positioned(
                 top: 90, left: 22, right: 22, child: LinearProgressIndicator()),
+          if (_userLocation != null || _fromLocation != null)
+            Positioned(
+              bottom: _editorOpen ? 89 : 24,
+              right: 12,
+              child: MTaxiCard(
+                padding: EdgeInsets.zero,
+                child: IconButton(
+                  tooltip: _tr('Вернуть фокус карты', 'Картаны ортаға қайтару'),
+                  onPressed: () => _mapController.move(
+                    _userLocation ?? _fromLocation!,
+                    17,
+                  ),
+                  icon: const Icon(Icons.my_location),
+                ),
+              ),
+            ),
           if (_editorOpen)
             Positioned(
-                bottom: 12,
-                left: 22,
-                right: 22,
+                bottom: 24,
+                left: 14,
+                right: 14,
                 child: MTaxiCard(
                     padding: const EdgeInsets.all(12),
                     child: Text(_activeField == 'from'
@@ -1620,7 +1665,13 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
         ])),
       Flexible(
           flex: keyboard ? 1 : 0,
-          child: ConstrainedBox(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
+              border: Border(top: BorderSide(color: scheme.outlineVariant)),
+            ),
+            child: ConstrainedBox(
               constraints: BoxConstraints(
                   maxHeight: MediaQuery.sizeOf(context).height *
                       (keyboard ? .75 : .55)),
@@ -1630,11 +1681,19 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      Center(child: Container(width: 30, height: 3,
+                        decoration: BoxDecoration(color: scheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(4)))),
+                      const SizedBox(height: 7),
+                      Text(_tr('СЕРВИС ПОЕЗДОК', 'САПАР ҚЫЗМЕТІ'),
+                        style: TextStyle(color: scheme.primary,
+                          fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1)),
+                      const SizedBox(height: 2),
                       Row(children: [
                         Expanded(
-                            child: Text(_tr('Куда поедем?', 'Қайда барамыз?'),
+                            child: Text(sheetTitle,
                                 style: const TextStyle(
-                                    fontSize: 20,
+                                    fontSize: 27,
                                     fontWeight: FontWeight.w700))),
                         if (_editorOpen)
                           IconButton(
@@ -1646,7 +1705,7 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
                               icon: const Icon(Icons.check))
                       ]),
                       const SizedBox(height: 12),
-                      ServiceTypeCards(
+                      if (!editingAddress) ServiceTypeCards(
                         value: _serviceType,
                         onChanged: _changeServiceType,
                         taxiLabel: _tr('Такси', 'Такси'),
@@ -1656,7 +1715,7 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
                         deliveryDescription: _tr('Посылки и покупки',
                             'Сәлемдемелер мен сатып алулар'),
                       ),
-                      if (widget.intercityEnabled)
+                      if (!editingAddress && widget.intercityEnabled)
                         Align(
                             alignment: Alignment.centerLeft,
                             child: TextButton.icon(
@@ -1669,10 +1728,8 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
                         key: const ValueKey('passenger_route_fields'),
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? scheme.surface
-                              : MTaxiDesign.surface,
-                          borderRadius: BorderRadius.circular(18),
+                          color: MTaxiDesign.page(context),
+                          borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                               color:
                                   scheme.outlineVariant.withValues(alpha: .45)),
@@ -1688,6 +1745,7 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
                                   floatingLabelBehavior:
                                       FloatingLabelBehavior.always,
                                   isDense: true,
+                                  filled: false,
                                   contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 12, vertical: 10),
                                   prefixIconConstraints: const BoxConstraints(
@@ -1702,7 +1760,7 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
                                   suffixIcon: IconButton(
                                       tooltip:
                                           _tr('Найти адрес', 'Мекенжайды табу'),
-                                      icon: const Icon(Icons.search),
+                                      icon: const Icon(Icons.chevron_right),
                                       onPressed: () {
                                         setState(() {
                                           _editorOpen = true;
@@ -1732,6 +1790,7 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
                                   floatingLabelBehavior:
                                       FloatingLabelBehavior.always,
                                   isDense: true,
+                                  filled: false,
                                   contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 12, vertical: 10),
                                   prefixIconConstraints: const BoxConstraints(
@@ -1746,7 +1805,7 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
                                   suffixIcon: IconButton(
                                       tooltip:
                                           _tr('Найти адрес', 'Мекенжайды табу'),
-                                      icon: const Icon(Icons.search),
+                                      icon: const Icon(Icons.chevron_right),
                                       onPressed: () {
                                         setState(() {
                                           _editorOpen = true;
@@ -1764,8 +1823,8 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
                                   _searchAddress(value, 'to')),
                         ]),
                       ),
-                      if (_editorOpen) ...[
-                        if (suggestions.isNotEmpty) ...[
+                      if (_editorOpen || hasRoute) ...[
+                        if (_editorOpen && suggestions.isNotEmpty) ...[
                           const SizedBox(height: 10),
                           for (final item in suggestions)
                             ListTile(
@@ -1793,21 +1852,22 @@ class _DeliveryTaxiMapState extends State<DeliveryTaxiMap> {
                               }
                             }),
                       ],
-                      if (_editorOpen && _fromLocation != null)
+                      if (!editingAddress && hasRoute &&
+                          (widget.priceText ?? '').trim().isNotEmpty)
                         Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: FilledButton(
-                                onPressed: () {
-                                  _unfocusAddressFields();
-                                  setState(() {
-                                    _editorOpen = false;
-                                    _activeField = 'to';
-                                  });
-                                },
-                                child: Text(_tr('Забрать отсюда',
-                                    'Осы жерден алып кету')))),
+                          padding: const EdgeInsets.only(top: 7),
+                          child: MTaxiCard(
+                            color: MTaxiDesign.selected(context),
+                            padding: const EdgeInsets.all(9),
+                            child: Row(children: [
+                              Expanded(child: Text(_tr('Ориентир по стоимости', 'Болжамды құны'))),
+                              Text(widget.priceText!, style: TextStyle(color: scheme.primary,
+                                fontWeight: FontWeight.w700, fontSize: 18)),
+                            ]),
+                          ),
+                        ),
                     ]),
-              ))),
+              )))),
     ]);
   }
 

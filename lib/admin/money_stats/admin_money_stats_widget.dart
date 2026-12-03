@@ -9,9 +9,9 @@ import '/admin/admin_utils.dart';
 import '/index.dart';
 import 'package:flutter/material.dart';
 
-const _mtaxiPageBg = Color(0xFFF4F7F8);
+const _mtaxiPageBg = Color(0xFFF1F4EC);
 const _mtaxiSurface = Color(0xFFFFFFFF);
-const _mtaxiMint = Color(0xFF126E68);
+const _mtaxiMint = Color(0xFF104D38);
 
 class AdminMoneyStatsWidget extends StatefulWidget {
   const AdminMoneyStatsWidget({
@@ -250,7 +250,7 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
       backgroundColor: _mtaxiPageBg,
       appBar: AppBar(
         foregroundColor: Colors.white,
-        backgroundColor: const Color(0xFF12051B),
+        backgroundColor: const Color(0xFF143A2D),
         elevation: 0,
         automaticallyImplyLeading: false,
         leading: IconButton(
@@ -465,7 +465,7 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
           Text(
             'Текущие балансы водителей',
             style: FlutterFlowTheme.of(context).bodyLarge.override(
-                color: const Color(0xFF1B242B), fontWeight: FontWeight.w700),
+                color: const Color(0xFF153228), fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Text('Всего на балансах: ${formatAppCurrency(stats.driverBalances)}'),
@@ -509,7 +509,7 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
           Text(
             'Последние операции за период',
             style: FlutterFlowTheme.of(context).bodyLarge.override(
-                color: const Color(0xFF1B242B), fontWeight: FontWeight.w700),
+                color: const Color(0xFF153228), fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           if (operations.isEmpty)
@@ -580,7 +580,7 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
           Text(
             value,
             style: FlutterFlowTheme.of(context).titleMedium.override(
-                color: const Color(0xFF1B242B), fontWeight: FontWeight.w700),
+                color: const Color(0xFF153228), fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
           Text(subtitle, style: FlutterFlowTheme.of(context).bodySmall),
