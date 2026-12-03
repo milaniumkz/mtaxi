@@ -662,6 +662,9 @@ class _HomePageWidgetState extends State<HomePageWidget> {
                         final recoveredOrderRef =
                             await recoverActivePassengerOrderRefFromServer();
                         if (recoveredOrderRef != null) {
+                          FFAppState().allowPassengerWaitingScreen(
+                            recoveredOrderRef,
+                          );
                           FFAppState().syncLegacyOrderRefs(
                             passengerOrderRef: recoveredOrderRef,
                             driverOrderRef: getEffectiveDriverLegacyOrderRef(),

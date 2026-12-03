@@ -120,10 +120,16 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
       return explicitRef;
     }
     final ref = getEffectivePassengerOrderRef(currentUserDocument);
-    if (_shouldIgnoreOrderRef(ref)) {
-      return null;
+    if (ref != null && !_shouldIgnoreOrderRef(ref)) {
+      return ref;
     }
-    return ref;
+    // The create response can arrive before the user profile reflects it.
+    final confirmedRef = getEffectivePassengerLegacyOrderRef();
+    if (!_shouldIgnoreOrderRef(confirmedRef) &&
+        FFAppState().shouldShowPassengerWaitingScreen(confirmedRef)) {
+      return confirmedRef;
+    }
+    return null;
   }
 
   DocumentReference? _currentScreenOrderRef() {
@@ -189,7 +195,10 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted ||
+          getEffectivePassengerLegacyOrderRef()?.path != local?.path) {
+        return;
+      }
       FFAppState().syncLegacyOrderRefs(
         passengerOrderRef: value,
         driverOrderRef: getEffectiveDriverLegacyOrderRef(),
@@ -287,6 +296,7 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
   void _recoverPassengerOrderOrReturnHome() {
     if (_recoveringPassengerOrder) return;
     _recoveringPassengerOrder = true;
+    final orderPathAtStart = _currentScreenOrderRef()?.path;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       DocumentReference? recoveredOrderRef;
@@ -302,8 +312,12 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
       }
       if (!mounted) return;
       _recoveringPassengerOrder = false;
+      // Ignore a bootstrap response overtaken by a confirmed create response.
+      if (_currentScreenOrderRef()?.path != orderPathAtStart) return;
       if (recoveredOrderRef != null) {
+        _screenOrderRef = recoveredOrderRef;
         _lastVisiblePassengerOrderRef = recoveredOrderRef;
+        FFAppState().allowPassengerWaitingScreen(recoveredOrderRef);
         FFAppState().syncLegacyOrderRefs(
           passengerOrderRef: recoveredOrderRef,
           driverOrderRef: getEffectiveDriverLegacyOrderRef(),
@@ -989,7 +1003,7 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
                 _screenOrderRef = effectiveOrderRef;
               }
               final orderRef = _currentScreenOrderRef();
-              _syncLocalPassengerOrderRef(effectiveOrderRef);
+              _syncLocalPassengerOrderRef(orderRef);
               if (orderRef == null) {
                 final cachedOrder = _lastVisiblePassengerOrder;
                 final creationInFlight =
@@ -1037,6 +1051,7 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
                 );
               }
               return StreamBuilder<OrderRecord>(
+                key: ValueKey(orderRef.path),
                 stream: _streamForOrder(orderRef.path),
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
