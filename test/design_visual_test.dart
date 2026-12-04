@@ -24,7 +24,10 @@ import 'package:mtaxi/driver/home_driver/driver_bonus_card.dart';
 import 'package:mtaxi/driver/home_driver/home_driver_widget.dart';
 import 'package:mtaxi/driver/home_driver_order/home_driver_order_widget.dart';
 import 'package:mtaxi/driver/set_profile_driver/set_profile_driver_widget.dart';
+import 'package:mtaxi/passenger/about/about_widget.dart';
 import 'package:mtaxi/passenger/me_order/me_order_widget.dart';
+import 'package:mtaxi/passenger/politika/politika_widget.dart';
+import 'package:mtaxi/passenger/settings/settings_widget.dart';
 import 'package:mtaxi/passenger/profile/profile_widget.dart';
 import 'package:mtaxi/passenger/seach_driver/seach_driver_widget.dart';
 import 'package:mtaxi/passenger/support_chat/support_chat_widget.dart';
@@ -39,6 +42,10 @@ void main() {
       ..addFont(rootBundle.load('assets/fonts/NotoSans-Regular.ttf'))
       ..addFont(rootBundle.load('assets/fonts/NotoSans-Bold.ttf'));
     await fonts.load();
+    await (FontLoader('Liberation Sans')
+          ..addFont(rootBundle.load('assets/fonts/LiberationSans-Regular.ttf'))
+          ..addFont(rootBundle.load('assets/fonts/LiberationSans-Bold.ttf')))
+        .load();
     await (FontLoader('MaterialIcons')
           ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
         .load();
@@ -51,12 +58,17 @@ void main() {
   });
   const adaptive = bool.fromEnvironment('MTAXI_ADAPTIVE_REVIEW');
   final variants = adaptive
-      ? [(320.0, 1.3, 'ru'), (360.0, 2.0, 'kk'), (430.0, 2.0, 'ru')]
-      : [(390.0, 1.0, 'ru')];
-  for (final (width, scale, locale) in variants) {
-    for (var id = 1; id <= 32; id++) {
+      ? [
+          for (final width in [320.0, 390.0, 768.0, 1024.0, 1440.0])
+            for (final locale in ['ru', 'kk'])
+              for (final brightness in Brightness.values)
+                (width, 2.0, locale, brightness)
+        ]
+      : [(390.0, 1.0, 'ru', Brightness.light)];
+  for (final (width, scale, locale, brightness) in variants) {
+    for (var id = 1; id <= 36; id++) {
       testWidgets(
-          'visual ${id.toString().padLeft(2, '0')} at ${width}x844 scale $scale $locale',
+          'visual ${id.toString().padLeft(2, '0')} at ${width}x844 scale $scale $locale ${brightness.name}',
           (tester) async {
         tester.view.physicalSize = Size(width, 844);
         tester.view.devicePixelRatio = 1;
@@ -81,7 +93,7 @@ void main() {
                         'speed_accuracy': 0.0,
                         'timestamp': DateTime.now().millisecondsSinceEpoch
                       });
-        final driver = id >= 23 && id <= 31;
+        final driver = (id >= 23 && id <= 31) || id == 33;
         final status = switch (id) {
           9 || 26 => 2,
           10 || 27 => 3,
@@ -106,7 +118,9 @@ void main() {
           'roleState': driver
               ? active
                   ? 'DRIVER_ON_TRIP'
-                  : 'DRIVER_ONLINE'
+                  : id == 33
+                      ? 'DRIVER_OFFLINE'
+                      : 'DRIVER_ONLINE'
               : 'PASSENGER',
           'preferredClientMode': driver ? 'driver' : 'passenger',
           'coords': {'latitude': 53.538, 'longitude': 75.313},
@@ -218,10 +232,16 @@ void main() {
                     padding: EdgeInsets.all(22),
                     child: DriverBonusCard(detailed: true)));
           } else {
-            page = const SetRoleWidget();
+            page = switch (id) {
+              33 => const HomeDriverWidget(),
+              34 => const AboutWidget(),
+              35 => const PolitikaWidget(),
+              36 => const SettingsWidget(),
+              _ => const SetRoleWidget(),
+            };
           }
           // The same production navigation; no demo app is shipped.
-          if ([3, 7, 8, 9, 10, 11, 13, 16, 19, 23, 24, 26, 27, 28, 30]
+          if ([3, 7, 8, 9, 10, 11, 13, 16, 19, 23, 24, 26, 27, 28, 30, 33]
               .contains(id))
             page = Scaffold(
                 body: page,
@@ -239,6 +259,7 @@ void main() {
               RepaintBoundary(
                   key: const ValueKey('visual-screen'), child: page),
               scale: scale,
+              brightness: brightness,
               locale: locale));
           for (var i = 0; i < 8; i++) {
             await tester.pump(const Duration(milliseconds: 100));
@@ -250,31 +271,19 @@ void main() {
                 find.text(locale == 'kk' ? 'Аккаунт құру' : 'Создать аккаунт'));
           }
           if (id == 4 || id == 5) {
-            await tester.tap(find
-                .text(id == 5
-                    ? 'Железинка, улица Абая, 14'
-                    : locale == 'kk'
-                        ? 'Қайда барамыз?'
-                        : 'Куда едем?')
-                .last);
+            await tester.tap(find.byType(TextField).at(id == 5 ? 0 : 1));
           }
           if (id == 12 || id == 29) {
             await tester.tap(find.text('Итог'));
           }
           if (id == 17) {
-            await tester.tap(find.text('Железинка, улица Абая, 14').first);
+            await tester.tap(find.textContaining('Железинка, улица Абая, 14').first);
           }
           if (id == 21) {
             await tester.ensureVisible(
                 find.text(locale == 'kk' ? 'Жалғастыру' : 'Продолжить'));
             await tester
                 .tap(find.text(locale == 'kk' ? 'Жалғастыру' : 'Продолжить'));
-          }
-          if (id == 24) {
-            await tester.ensureVisible(find.text(
-                locale == 'kk' ? 'Тапсырыстарды қарау' : 'Смотреть заказы'));
-            await tester.tap(find.text(
-                locale == 'kk' ? 'Тапсырыстарды қарау' : 'Смотреть заказы'));
           }
           for (var i = 0; i < 8; i++) {
             await tester.pump(const Duration(milliseconds: 100));
@@ -294,6 +303,16 @@ void main() {
                                 : 'Завершить поездку'))
                     .hitTestable(),
                 findsOneWidget);
+
+          if (id == 33) {
+            expect(
+              find.text(locale == 'kk'
+                  ? 'Сіз желіде емессіз'
+                  : 'Вы не на линии'),
+              findsOneWidget,
+            );
+            expect(find.text('Посмотреть'), findsNothing);
+          }
 
           if (!adaptive)
             await expectLater(

@@ -1,6 +1,8 @@
+const { enforceDriverMinimumBalance } = require("./driver_availability");
 const { reservePassengerBonus, refundPassengerBonus, settlePassengerBonus } = require('./passenger_bonuses');
+const { queueAdminEventInStore } = require("./admin_events");
 const { readStoreAsync, withStoreAsync, newId } = require("./store");
-const { asNumber, normalizePhone, normalizeString } = require("./utils/values");
+const { asDate, dateInRange, asNumber, normalizePhone, normalizeString } = require("./utils/values");
 const { publicUser } = require("./users");
 const { addLedger } = require("./payments");
 const { setUserPassword } = require("./passwords");
@@ -154,6 +156,7 @@ function clearOrderRefs(store, order, { refundCommission = false } = {}) {
           userId: driver.id,
           orderId: order.id,
           amount: refund,
+          cashAmount: (asNumber(driver.balance) || 0) - cashBefore,
           balanceBefore: cashBefore,
           balanceAfter: driver.balance,
         });
@@ -192,6 +195,32 @@ function syncOrderRefsForStatus(store, order) {
   }
 }
 
+async function adminEndUserSessionsAsync(data = {}, auth) {
+  const authError = requireAdmin(auth);
+  if (authError) return authError;
+  return withStoreAsync((store) => {
+    const user = findUser(store, data.userDocPath);
+    if (!user) return { success: false, code: "USER_NOT_FOUND", error: "Пользователь не найден" };
+    if (user.role === "admin" || user.isAdmin === true || user.id === auth.user.id) {
+      return { success: false, code: "SESSION_ACTION_DENIED", error: "Нельзя завершать сеансы администратора здесь" };
+    }
+    user.authVersion = newId("auth");
+    if (user.isDriver === true) {
+      user.driverOnLine = false;
+      if (user.roleState === "DRIVER_ONLINE") user.roleState = "DRIVER_OFFLINE";
+    }
+    const now = new Date().toISOString();
+    for (const token of store.fcmTokens || []) {
+      if (token.userId === user.id) {
+        token.disabled = true;
+        token.updatedAt = now;
+      }
+    }
+    addAudit(store, auth, "adminEndUserSessions", userPath(user), null, { endedAt: now });
+    return { success: true, code: "USER_SESSIONS_ENDED" };
+  });
+}
+
 async function adminUpdateUserDocumentAsync(data = {}, auth) {
   const authError = requireAdmin(auth);
   if (authError) return authError;
@@ -211,7 +240,14 @@ function adminUpdateUserDocumentInStore(store, data = {}, auth) {
   delete fields.passwordHash;
   delete fields.passwordUpdatedAt;
   delete fields.authVersion;
+  delete fields.adminPermissions;
+  delete fields.role;
+  delete fields.isAdmin;
+  if (Object.hasOwn(fields, "balance")) {
+    return { success: false, code: "BALANCE_REASON_REQUIRED", error: "Измените баланс отдельной операцией с указанием основания" };
+  }
   applyFields(user, fields);
+  enforceDriverMinimumBalance(user);
   if (password) {
     setUserPassword(user, password);
     user.authVersion = newId("auth");
@@ -284,12 +320,25 @@ async function adminListUsersAsync(data = {}, auth) {
   return withStoreAsync(async (store) => adminListUsersInStore(store, data));
 }
 
+function isDriverPendingReview(user) {
+  const status = normalizeString(user.statusDriver).toLowerCase();
+  const registration = normalizeString(user.driverRegistrationStatus).toLowerCase();
+  const isDriver = user.isDriver === true ||
+    normalizeString(user.role).toLowerCase() === "driver" || registration !== "";
+  return isDriver && user.registrationDraft !== true && user.profileCompleted === true &&
+    (status === "pending" || registration === "pending_review");
+}
+
 function adminListUsersInStore(store, data = {}) {
   const query = normalizeString(data.query).toLowerCase();
   const roleFilter = normalizeString(data.role).toLowerCase();
   const limit = Math.min(Math.max(Number(data.limit) || 100, 1), 500);
+  const from = asDate(data.from);
+  const to = asDate(data.to);
   const users = [...(store.users || [])]
+    .filter((user) => dateInRange(user.createdAt, from, to))
     .filter((user) => {
+      if (data.pendingDriverReview === true && !isDriverPendingReview(user)) return false;
       if (roleFilter === "admin" && user.role !== "admin") return false;
       if (roleFilter === "driver" && user.isDriver !== true) return false;
       if (roleFilter === "passenger" && user.role === "admin") return false;
@@ -306,7 +355,12 @@ function adminListUsersInStore(store, data = {}) {
         user.statusDriver,
         user.driverRegistrationStatus,
       ].map(normalizeString).join(" ").toLowerCase();
-      return haystack.includes(query);
+      const digits = query.replace(/\D/g, "");
+      const phone = normalizeString(user.phone).replace(/\D/g, "");
+      return query.split(/\s+/).every((part) => haystack.includes(part)) ||
+        (digits.length >= 4 && /^[+\d\s()-]+$/.test(query) &&
+          (phone.includes(digits) || (digits.length === 11 && phone.endsWith(digits.slice(1)))));
+
     })
     .sort((a, b) => {
       const aName = normalizeString(a.displayName || a.phone || a.id);
@@ -426,6 +480,8 @@ function adminCreateDriverInStore(store, data, auth) {
   store.users.push(user);
   if (user.statusDriver === 'approved') grantWelcomeBonus(store, user);
   addAudit(store, auth, "adminCreateDriver", userPath(user), null, { ...user });
+  queueAdminEventInStore(store, "DRIVER_REGISTERED", "Новый водитель",
+    user.displayName, `driver-registered:${user.id}`);
   return { success: true, code: "DRIVER_CREATED", user: publicUser(user), userDocPath: userPath(user) };
 }
 
@@ -483,6 +539,8 @@ function adminCreatePassengerInStore(store, data, auth) {
   }
   store.users.push(user);
   addAudit(store, auth, "adminCreatePassenger", userPath(user), null, { ...user });
+  queueAdminEventInStore(store, "PASSENGER_REGISTERED", "Новый пассажир",
+    user.displayName, `passenger-registered:${user.id}`);
   return { success: true, code: "PASSENGER_CREATED", user: publicUser(user), userDocPath: userPath(user) };
 }
 
@@ -507,6 +565,23 @@ function approveDriverInStore(store, data, auth) {
     } else {
       grantWelcomeBonus(store, user);
     }
+  }
+  if (status === 'approved' && before.statusDriver !== 'approved') {
+    const { createPushNotificationInStore } = require('./push');
+    const queued = createPushNotificationInStore(store, {
+      type: 'DRIVER_APPROVED', targetUserIds: [user.id], targetRole: 'driver',
+      title: 'Аккаунт водителя одобрен',
+      body: 'Ваша заявка одобрена. Теперь вы можете выйти на линию и принимать заказы.',
+      initialPageName: 'homeDriver',
+      dedupeKey: `driver-approved:${user.id}:${before.driverApplicationId || before.updatedAt || 'initial'}`,
+      dataPayload: { type: 'DRIVER_APPROVED', targetRole: 'driver', initialPageName: 'homeDriver' },
+    }, auth);
+    if (queued.notification) queued.notification.dataPayload.notificationId = queued.notificationId;
+  }
+  if (status === 'approved' && ['DRIVER_PENDING', 'DRIVER_PENDING_REVIEW'].includes(before.roleState) && !user.activeDriverOrderId) {
+    const passengerMode = user.preferredClientMode === 'passenger' || user.activeMode === 'passenger';
+    user.roleState = passengerMode ? 'PASSENGER' : 'DRIVER_OFFLINE';
+    user.driverOnLine = false;
   }
   user.updatedAt = new Date().toISOString();
   addAudit(store, auth, "approveDriver", userPath(user), before, { ...user }, { statusDriver: status });
@@ -588,18 +663,29 @@ async function adminTopUpDriverBalanceAsync(data = {}, auth) {
 function adminTopUpDriverBalanceInStore(store, data, auth) {
   const user = findUser(store, data.userDocPath);
   if (!user) return { success: false, code: "USER_NOT_FOUND", error: "Пользователь не найден" };
+  const reason = normalizeString(data.reason);
+  if (reason.length < 5 || reason.length > 500) {
+    return { success: false, code: "BALANCE_REASON_REQUIRED", error: "Укажите основание корректировки от 5 до 500 символов" };
+  }
   const targetBalance = asNumber(data.targetBalance);
-  if (targetBalance == null) {
+  if (targetBalance == null || !normalizeString(data.targetBalance) || Math.abs(targetBalance) > 9999999999.99 ||
+      Math.abs(targetBalance * 100 - Math.round(targetBalance * 100)) > 0.0001) {
     return { success: false, code: "BALANCE_INVALID", error: "Некорректный баланс" };
   }
-  const before = { ...user };
   const balanceBefore = asNumber(user.balance) || 0;
+  if (data.expectedBalance != null && asNumber(data.expectedBalance) !== balanceBefore) {
+    return { success: false, code: "BALANCE_CHANGED", error: "Баланс изменился. Обновите карточку." };
+  }
+  if (balanceBefore === targetBalance) return { success: true, code: "BALANCE_UNCHANGED", balance: balanceBefore };
   user.balance = targetBalance;
+  enforceDriverMinimumBalance(user);
   user.updatedAt = new Date().toISOString();
-  addAudit(store, auth, "adminTopUpDriverBalance", userPath(user), before, { ...user }, { targetBalance });
+  addAudit(store, auth, "adminTopUpDriverBalance", userPath(user), { balance: balanceBefore }, { balance: targetBalance }, { reason });
   addLedger(store, {
     type: "admin_balance_set",
     source: "admin",
+    reason,
+    adminId: auth.user.id,
     userId: user.id,
     amount: targetBalance - balanceBefore,
     balanceBefore,
@@ -637,6 +723,7 @@ function adminManageOrderInStore(store, data, auth) {
     refundPassengerBonus(store, order);
     order.cancelledAt = now;
     order.cancelledBy = "admin";
+    order.cancelReason = normalizeString(data.reason).slice(0, 500);
     clearOrderRefs(store, order, { refundCommission: true });
     message = "Заказ отменен";
   } else if (action === "reopen") {
@@ -649,7 +736,7 @@ function adminManageOrderInStore(store, data, auth) {
     }
     order.status = 0;
     clearOrderRefs(store, order, { refundCommission: true });
-    delete order.cancelledAt; delete order.cancelledBy; delete order.cancelStage; delete order.expiredAt;
+    delete order.cancelledAt; delete order.cancelledBy; delete order.cancelStage; delete order.cancelReason; delete order.expiredAt;
     delete order.acceptedOfferId; order.offers = [];
     delete order.autoArrivalSince; delete order.autoDepartureSince; delete order.autoLastPosition; delete order.pickupPresenceVerified;
     order.driverId = "";
@@ -680,7 +767,7 @@ function adminManageOrderInStore(store, data, auth) {
   order.adminAction = action;
   order.adminActionAt = now;
   order.updatedAt = now;
-  addAudit(store, auth, "adminManageOrder", orderPath(order), before, { ...order }, { action, targetStatus: data.targetStatus });
+  addAudit(store, auth, "adminManageOrder", orderPath(order), before, { ...order }, { action, targetStatus: data.targetStatus, reason: normalizeString(data.reason).slice(0, 500) });
   return {
     success: true,
     code: "ORDER_ADMIN_UPDATED",
@@ -1043,6 +1130,7 @@ module.exports = {
   adminCreatePassengerAsync,
   adminSavePolitikaAsync,
   adminListUsersAsync,
+  adminEndUserSessionsAsync,
   adminListAuditLogsAsync,
   adminUpdateUserDocumentAsync,
   approveVehiclePhotoDeletionAsync,

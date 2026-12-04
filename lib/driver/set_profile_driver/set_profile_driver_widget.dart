@@ -1,3 +1,5 @@
+import '/design/screen_heading.dart';
+import '/backend/uploads/mtaxi_network_image.dart';
 import '/design/driver_approval.dart';
 import '/design/mtaxi_theme.dart';
 import '/auth/backend_auth/auth_util.dart';
@@ -25,8 +27,6 @@ import 'set_profile_driver_model.dart';
 export 'set_profile_driver_model.dart';
 import '/flutter_flow/custom_functions.dart' as functions;
 
-const _mtaxiMint = Color(0xFF126E68);
-const _mtaxiText = Color(0xFF1B242B);
 
 class _KazakhstanPlateInputFormatter extends TextInputFormatter {
   static final _digitPattern = RegExp(r'\d');
@@ -202,8 +202,8 @@ class _SetProfileDriverWidgetState extends State<SetProfileDriverWidget>
     if (_model.uploadedFileUrl_uploadData2xm.isEmpty) {
       return _tr(
         context,
-        ru: 'Добавьте фото профиля водителя',
-        kk: 'Жүргізуші профилінің фотосын жүктеңіз',
+        ru: 'Добавьте фото автомобиля',
+        kk: 'Көліктің фотосын жүктеңіз',
       );
     }
     return null;
@@ -950,83 +950,44 @@ class _SetProfileDriverWidgetState extends State<SetProfileDriverWidget>
     required Future<void> Function() onTap,
     required VoidCallback onDelete,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
-    final surface2 = isDark ? const Color(0xFF243437) : const Color(0xFFFFFFFF);
-    final textColor = isDark ? Colors.white : _mtaxiText;
-    final borderColor =
-        isDark ? const Color(0xFF2C3A3F) : const Color(0xFFE8EBE5);
+    final scheme = Theme.of(context).colorScheme;
     final hasImage = imageUrl.isNotEmpty;
     final hasError = errorText != null && errorText.trim().isNotEmpty;
     return Card(
       key: key,
-      clipBehavior: Clip.antiAliasWithSaveLayer,
-      color: surface2,
-      elevation: 0.0,
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      color: MTaxiDesign.card(context),
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        side: BorderSide(
-          color: hasError ? FlutterFlowTheme.of(context).error : borderColor,
-          width: hasError ? 2.0 : 1.0,
-        ),
-        borderRadius: BorderRadius.circular(14.0),
+        side: BorderSide(color: hasError ? scheme.error : scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(9),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12.0),
+        padding: const EdgeInsets.all(9),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              title,
-              style: FlutterFlowTheme.of(context).bodyMedium.override(
-                    font: TextStyle(
-                      fontFamily: 'Noto Sans',
-                      fontWeight:
-                          FlutterFlowTheme.of(context).bodyMedium.fontWeight,
-                      fontStyle:
-                          FlutterFlowTheme.of(context).bodyMedium.fontStyle,
-                    ),
-                    letterSpacing: 0.0,
-                    fontWeight:
-                        FlutterFlowTheme.of(context).bodyMedium.fontWeight,
-                    fontStyle:
-                        FlutterFlowTheme.of(context).bodyMedium.fontStyle,
-                    color: textColor,
-                  ),
-            ),
-            const SizedBox(height: 10),
             InkWell(
-              splashColor: Colors.transparent,
-              focusColor: Colors.transparent,
-              hoverColor: Colors.transparent,
-              highlightColor: Colors.transparent,
               onTap: onTap,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16.0),
-                child: Container(
-                  width: 42.0,
-                  height: 42.0,
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(16.0),
-                    border: Border.all(
-                      color: hasError
-                          ? FlutterFlowTheme.of(context).error
-                          : Colors.transparent,
-                      width: hasError ? 2.0 : 0.0,
-                    ),
+              child: Row(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: hasImage
+                        ? _buildPreviewImage(context, imageUrl: imageUrl, localFile: localFile)
+                        : ColoredBox(
+                            color: MTaxiDesign.selected(context),
+                            child: Icon(Icons.add_a_photo_outlined, color: scheme.primary, size: 19),
+                          ),
                   ),
-                  child: hasImage
-                      ? _buildPreviewImage(
-                          context,
-                          imageUrl: imageUrl,
-                          localFile: localFile,
-                        )
-                      : Icon(
-                          Icons.add_a_photo_outlined,
-                          color: _mtaxiMint,
-                          size: 26.0,
-                        ),
                 ),
-              ),
+                const SizedBox(width: 9),
+                Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700))),
+                Icon(Icons.chevron_right, color: scheme.primary),
+              ]),
             ),
             if (hasImage) ...[
               const SizedBox(height: 10),
@@ -1063,7 +1024,7 @@ class _SetProfileDriverWidgetState extends State<SetProfileDriverWidget>
         height: double.infinity,
       );
     }
-    return Image.network(
+    return MTaxiNetworkImage(
       imageUrl,
       fit: BoxFit.cover,
       width: double.infinity,
@@ -1248,7 +1209,7 @@ class _SetProfileDriverWidgetState extends State<SetProfileDriverWidget>
         },
         child: Scaffold(
           appBar: AppBar(
-              title: Text(tr('Стать водителем', 'Жүргізуші болу')),
+              title: const MTaxiBrand(compact: true),
               leading: _designStep == 1
                   ? IconButton(
                       tooltip: tr('Назад', 'Артқа'),
@@ -1259,33 +1220,23 @@ class _SetProfileDriverWidgetState extends State<SetProfileDriverWidget>
                   : null),
           body: SafeArea(
               child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(22),
+                  padding: const EdgeInsets.all(14),
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                            tr('Шаг ${_designStep + 1} из 2',
-                                '2 қадамның ${_designStep + 1}-қадамы'),
-                            style: const TextStyle(fontSize: 12)),
-                        const SizedBox(height: 12),
-                        LinearProgressIndicator(
-                            value: (_designStep + 1) / 2,
-                            color: MTaxiDesign.gold,
-                            backgroundColor: MTaxiDesign.surface),
-                        const SizedBox(height: 24),
-                        Text(
-                            _designStep == 0
-                                ? tr(
-                                    'Вы и ваш автомобиль', 'Сіз және көлігіңіз')
-                                : tr('Проверим документы',
-                                    'Құжаттарды тексерейік'),
-                            style: const TextStyle(
-                                fontSize: 31, fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 12),
-                        Text(tr(
+                        MTaxiScreenHeading(
+                          icon: _designStep == 0 ? Icons.directions_car_outlined : Icons.camera_alt_outlined,
+                          section: tr('ПОДКЛЮЧЕНИЕ', 'ҚОСЫЛУ'),
+                          title: _designStep == 0
+                            ? tr('Анкета водителя', 'Жүргізуші сауалнамасы')
+                            : tr('Фото и документы', 'Фото және құжаттар'),
+                          description: tr(
                             'Анкета попадёт администратору. Заказы откроются после подтверждения.',
-                            'Сауалнама әкімшіге жіберіледі. Тапсырыстар растаудан кейін ашылады.')),
-                        const SizedBox(height: 24),
+                            'Сауалнама әкімшіге жіберіледі. Тапсырыстар растаудан кейін ашылады.'),
+                        ),
+                        const SizedBox(height: 9),
+                        LinearProgressIndicator(value: (_designStep + 1) / 2, minHeight: 3),
+                        const SizedBox(height: 10),
                         if (_designStep == 0) ...[
                           TextField(
                               key: _firstNameFieldKey,
@@ -1425,8 +1376,8 @@ class _SetProfileDriverWidgetState extends State<SetProfileDriverWidget>
                           _buildUploadCard(
                               key: _vehiclePhotoBlockKey,
                               context: context,
-                              title: tr('Фото профиля водителя',
-                                  'Жүргізуші профилінің фотосы'),
+                              title: tr('Фото автомобиля',
+                                  'Көліктің фотосы'),
                               imageUrl: _model.uploadedFileUrl_uploadData2xm,
                               localFile: _model.uploadedLocalFile_uploadData2xm,
                               errorText: _uploadErrors['avtoImage'] ??

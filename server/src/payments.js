@@ -1,5 +1,9 @@
-const { withStoreAsync, newId } = require("./store");
-const { asDate, asNumber, normalizePhone, normalizeString } = require("./utils/values");
+const { commissionCash } = require("./commission_cash");
+const { enforceDriverMinimumBalance, hasMinimumDriverBalance } = require("./driver_availability");
+const { queueAdminEventInStore } = require("./admin_events");
+const { moneyStatsScope } = require("./store/scopes");
+const { withStoreAsync, readStoreAsync, newId } = require("./store");
+const { asDate, dateInRange, asNumber, normalizePhone, normalizeString } = require("./utils/values");
 const { publicUser } = require("./users");
 const { publicBaseUrl } = require("./media");
 
@@ -256,7 +260,8 @@ async function createDriverTopUpPaymentInStore(store, data, auth, amount, req, p
   if (purpose === "driver" && user.isDriver !== true) {
     return { success: false, code: "DRIVER_PROFILE_REQUIRED", error: "Пополнение доступно только водителю" };
   }
-  const manualKaspi = data.method === 'kaspi_manual' || paymentProviderName() === 'kaspi_manual';
+  const links = process.env.MTAXI_KASPI_POS_ENABLED === 'true' && process.env.MTAXI_KASPI_POS_AUTO_LINKS === 'true';
+  const manualKaspi = links || ['kaspi_manual','kaspi_qr'].includes(data.method) || paymentProviderName() === 'kaspi_manual';
   const kaspiPhone = manualKaspi ? normalizePhone(data.kaspiPhone) : '';
   if (manualKaspi && !/^\+7\d{10}$/.test(kaspiPhone)) {
     return { success: false, code: 'KASPI_PHONE_INVALID', error: 'Укажите номер Kaspi в формате +7XXXXXXXXXX' };
@@ -268,7 +273,7 @@ async function createDriverTopUpPaymentInStore(store, data, auth, amount, req, p
       payment.userId === user.id && normalizeString(payment.idempotencyKey) === idempotencyKey);
     if (existing) {
       if ((asNumber(existing.amount) || 0) !== amount ||
-          (manualKaspi && (existing.provider !== 'kaspi_manual' || existing.kaspiPhone !== kaspiPhone))) {
+          (manualKaspi && (!['kaspi_manual','kaspi_qr'].includes(existing.provider) || existing.kaspiPhone !== kaspiPhone))) {
         return {
           success: false,
           code: "PAYMENT_IDEMPOTENCY_CONFLICT",
@@ -291,6 +296,13 @@ async function createDriverTopUpPaymentInStore(store, data, auth, amount, req, p
       };
     }
   }
+  if (manualKaspi && (links || process.env.MTAXI_KASPI_POS_AUTO_INVOICES === 'true')) {
+    if (amount < 1 || amount > 1000000 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.00001)
+      return { success: false, code: 'PAYMENT_AMOUNT_INVALID', error: 'Введите сумму от 1 до 1 000 000 ₸, не более двух знаков после запятой' };
+    const own = store.payments.filter(p => p.userId === user.id && ['kaspi_manual','kaspi_qr'].includes(p.provider));
+    if (own.filter(p => p.status === 'pending').length >= 3 || own.filter(p => Date.now() - Date.parse(p.createdAt) < 3600000).length >= 10)
+      return { success: false, code: 'KASPI_RATE_LIMIT', error: 'Слишком много счетов. Оплатите текущий счёт или попробуйте позже.' };
+  }
   store.paymentSequence = (asNumber(store.paymentSequence) || 0) + 1;
   const payment = {
     id: newId("payment"),
@@ -301,8 +313,8 @@ async function createDriverTopUpPaymentInStore(store, data, auth, amount, req, p
     userPhone: user.phone,
     amount,
     status: "pending",
-    provider: manualKaspi ? 'kaspi_manual' : paymentProviderName(),
-    ...(manualKaspi ? { kaspiPhone, invoiceStatus: 'requested' } : {}),
+    provider: links ? 'kaspi_qr' : manualKaspi ? 'kaspi_manual' : paymentProviderName(),
+    ...(manualKaspi ? { kaspiPhone, invoiceStatus: 'requested', kaspiAuto: links || process.env.MTAXI_KASPI_POS_ENABLED === 'true' && process.env.MTAXI_KASPI_POS_AUTO_INVOICES === 'true' } : {}),
     idempotencyKey,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -329,13 +341,13 @@ async function createDriverTopUpPaymentInStore(store, data, auth, amount, req, p
     };
   }
   store.payments.push(payment);
-  if (manualKaspi) {
+  if (manualKaspi && !links) {
     const { createPushNotificationInStore } = require('./push');
     const queued = createPushNotificationInStore(store, {
       type: 'KASPI_TOPUP_REQUEST', targetRole: 'admin',
       targetUserIds: store.users.filter(item => item.role === 'admin' || item.roleState === 'ADMIN').map(item => item.id),
       title: 'Новая заявка на пополнение Kaspi',
-      body: `${kaspiPhone}: ${amount} ₸. Выставьте счёт и подтвердите после оплаты.`,
+      body: payment.kaspiAuto ? `${kaspiPhone}: ${amount} ₸. Автоматическое выставление и проверка оплаты.` : `${kaspiPhone}: ${amount} ₸. Выставьте счёт и подтвердите после оплаты.`,
       dedupeKey: `kaspi-request:${payment.paymentId}`,
       dataPayload: { type: 'KASPI_TOPUP_REQUEST', targetRole: 'admin',
         initialPageName: 'adminHome', paymentId: payment.paymentId },
@@ -350,6 +362,8 @@ async function createDriverTopUpPaymentInStore(store, data, auth, amount, req, p
     balanceBefore: asNumber(user.balance) || 0,
     balanceAfter: asNumber(user.balance) || 0,
   });
+  queueAdminEventInStore(store, "PAYMENT_CREATED", "Запрос на оплату",
+    `${payment.amount} ₸ · ${payment.paymentId}`, `payment_created:${payment.id}`);
   return {
     success: true,
     code: "PAYMENT_CREATED",
@@ -358,7 +372,7 @@ async function createDriverTopUpPaymentInStore(store, data, auth, amount, req, p
     paymentUrl: payment.paymentUrl,
     paymentStatus: payment.status,
     amount,
-    manual: manualKaspi,
+    manual: manualKaspi && !links,
   };
 }
 
@@ -387,6 +401,8 @@ function applySuccessfulPayment(store, payment, { source = "status" } = {}) {
     balanceBefore: before,
     balanceAfter: user.balance,
   });
+  queueAdminEventInStore(store, "PAYMENT_RECEIVED", "Оплата получена",
+    `${payment.amount} ₸ · ${payment.paymentId}`, `payment_received:${payment.id}`);
   return { success: true, alreadyApplied: false, user };
 }
 
@@ -410,6 +426,14 @@ function getDriverTopUpPaymentStatusInStore(store, data, auth) {
     paymentStatus: payment.status,
     amount: payment.amount,
     paidAt: payment.paidAt || null,
+    automatic: payment.kaspiAuto === true,
+    paymentUrl: payment.kaspiAutoError === 'KASPI_INVOICE_UNLINKED' ? '' : payment.paymentUrl || '',
+    paymentProvider: payment.provider,
+    expiresAt: payment.expiresAt || null,
+    invoiceStatus: payment.invoiceStatus || null,
+    bankState: payment.kaspiPosBankState || null,
+    invoiceCreateState: payment.kaspiPosCreateState || null,
+    automationError: payment.kaspiAutoError || null,
     user: publicUser(user),
     balance: user ? asNumber(user.balance) || 0 : 0,
   };
@@ -440,10 +464,33 @@ async function adminMarkKaspiInvoiceSentAsync(data = {}, auth) {
 function confirmDriverTopUpPaymentInStore(store, data, auth) {
   const payment = findPayment(store, data.paymentId);
   if (!payment) return { success: false, code: "PAYMENT_NOT_FOUND", error: "Платеж не найден" };
+  if (payment.provider === 'kaspi_qr_test') return { success: false, code: 'TEST_PAYMENT_NO_WALLET', error: 'Тестовая ссылка не пополняет кошелёк.' };
   if (payment.status === 'failed') return { success: false, code: 'PAYMENT_FAILED', error: 'Заявка отклонена' };
-  const applied = applySuccessfulPayment(store, payment, { source: "admin_confirm" });
+  if (!payment.applied && (payment.provider === 'kaspi_qr' || payment.kaspiPosAttemptId) &&
+      (payment.kaspiPosBankState !== 'paid' || !payment.kaspiPosCheckedAt ||
+       Date.now() - Date.parse(payment.kaspiPosCheckedAt) > 120000 ||
+       Date.parse(payment.kaspiPosCheckedAt) - Date.now() > 5000 ||
+       !Number.isFinite(Date.parse(payment.kaspiPosCheckedAt)))) {
+    return { success: false, code: 'KASPI_PAYMENT_VERIFICATION_REQUIRED',
+      error: 'Сначала проверьте оплату этого счёта через Kaspi. Нужен свежий подтверждённый статус оплаты.' };
+  }
+  if (!payment.applied && payment.kaspiPosOperationId && store.payments.some(other =>
+      other.paymentId !== payment.paymentId && other.applied === true &&
+      other.kaspiPosOperationId === payment.kaspiPosOperationId &&
+      other.kaspiPosOrganizationId === payment.kaspiPosOrganizationId)) {
+    return { success: false, code: 'KASPI_OPERATION_ALREADY_CREDITED', error: 'Эта банковская операция уже зачислена по другой заявке.' };
+  }
+  const applied = applySuccessfulPayment(store, payment, { source: auth?.user?.id === 'system:kaspi-pay' ? "kaspi_auto" : "admin_confirm" });
   if (!applied.success) return applied;
   if (!applied.alreadyApplied) {
+    const { createPushNotificationInStore } = require('./push');
+    const queued = createPushNotificationInStore(store, {
+      type: 'WALLET_TOPUP_PAID', targetUserIds: [payment.userId],
+      title: 'Баланс пополнен', body: `Зачислено ${payment.amount} ₸ на денежный баланс MTaxi.`,
+      dedupeKey: `wallet-topup-paid:${payment.paymentId}`,
+      dataPayload: { type: 'WALLET_TOPUP_PAID', paymentId: payment.paymentId, amount: String(payment.amount) },
+    });
+    if (queued.notification) queued.notification.dataPayload.notificationId = queued.notificationId;
     payment.confirmedBy = auth?.user?.id || null;
     store.auditLogs ||= [];
     store.auditLogs.push({ id: newId('audit'), action: 'confirmDriverTopUpPayment',
@@ -472,6 +519,10 @@ function failDriverTopUpPaymentInStore(store, data) {
   if (payment.applied === true) {
     return { success: false, code: "PAYMENT_ALREADY_APPLIED", error: "Платеж уже зачислен" };
   }
+  if (payment.kaspiPosAttemptId && !['cancelled','failed','expired'].includes(payment.kaspiPosBankState)) {
+    return { success: false, code: 'KASPI_CANCEL_BEFORE_REJECT',
+      error: 'Сначала отмените счёт в Kaspi Pay и проверьте его статус. Результат выставления может быть ещё не подтверждён.' };
+  }
   payment.status = "failed";
   payment.failedAt = new Date().toISOString();
   payment.updatedAt = new Date().toISOString();
@@ -483,6 +534,8 @@ function failDriverTopUpPaymentInStore(store, data) {
     balanceBefore: null,
     balanceAfter: null,
   });
+  queueAdminEventInStore(store, "PAYMENT_CANCELLED", "Оплата отменена или отклонена",
+    `${payment.amount} ₸ · ${payment.paymentId}`, `payment_cancelled:${payment.id}`, "adminHome", `payment/${payment.paymentId}`);
   return {
     success: true,
     code: "PAYMENT_FAILED",
@@ -541,6 +594,18 @@ async function handleDriverTopUpPaymentCallbackAsync(data = {}, req) {
   return withStoreAsync(async (store) => {
     const payment = findPayment(store, paymentId);
     if (!payment) return { success: false, code: "PAYMENT_NOT_FOUND", error: "Платеж не найден" };
+    if (['kaspi_manual','kaspi_qr','kaspi_qr_test'].includes(payment.provider)) {
+      return { success: false, code: 'MANUAL_PAYMENT_CONFIRMATION_REQUIRED', error: 'Оплата Kaspi проверяется по банковской операции; этот callback для неё не используется' };
+    }
+    if (data.amount != null && asNumber(data.amount) !== asNumber(payment.amount)) {
+      return { success: false, code: 'PAYMENT_AMOUNT_MISMATCH', error: 'Сумма оплаты не совпадает со счётом' };
+    }
+    if (data.currency != null && normalizeString(data.currency).toUpperCase() !== 'KZT') {
+      return { success: false, code: 'PAYMENT_CURRENCY_MISMATCH', error: 'Валюта оплаты не совпадает со счётом' };
+    }
+    if (data.userId != null && normalizeString(data.userId) !== payment.userId) {
+      return { success: false, code: 'PAYMENT_USER_MISMATCH', error: 'Получатель платежа не совпадает со счётом' };
+    }
     if (normalizedStatus === "success") {
       const applied = applySuccessfulPayment(store, payment, { source: "kassa24_callback" });
       if (!applied.success) return applied;
@@ -622,8 +687,11 @@ async function adminListWithdrawalsAsync(data = {}, auth) {
   const status = normalizeString(data.status).toLowerCase();
   const query = normalizeString(data.query).toLowerCase();
   const limit = Math.max(1, Math.min(asNumber(data.limit) || 200, 1000));
+  const from = asDate(data.from);
+  const to = asDate(data.to);
   return withStoreAsync(async (store) => {
     const withdrawals = [...(store.withdrawals || [])]
+      .filter((withdrawal) => dateInRange(withdrawal.createdAt, from, to))
       .filter((withdrawal) => {
         if (status && normalizeString(withdrawal.status).toLowerCase() !== status) return false;
         if (!query) return true;
@@ -672,6 +740,7 @@ async function adminResolveWithdrawalAsync(data = {}, auth) {
         return { success: false, code: "BALANCE_NOT_ENOUGH", error: "Недостаточно средств" };
       }
       user.balance = before - amount;
+      enforceDriverMinimumBalance(user);
       user.balanceUpdatedAt = new Date().toISOString();
       withdrawal.status = "success";
       addLedger(store, {
@@ -719,8 +788,11 @@ async function adminListPaymentsAsync(data = {}, auth) {
   const query = normalizeString(data.query).toLowerCase();
   const limit = Math.max(1, Math.min(asNumber(data.limit) || 200, 1000));
 
+  const from = asDate(data.from);
+  const to = asDate(data.to);
   return withStoreAsync(async (store) => {
     const payments = [...(store.payments || [])]
+      .filter((payment) => dateInRange(payment.createdAt, from, to))
       .filter((payment) => {
         if (status && normalizeString(payment.status).toLowerCase() !== status) return false;
         if (userId && normalizeString(payment.userId || payment.user_id) !== userId) return false;
@@ -761,18 +833,23 @@ async function getMoneyStatsAsync(data = {}, auth) {
   if (authError) return authError;
   const from = asDate(data.from);
   const to = asDate(data.to);
-  return withStoreAsync(async (store) => {
-    const ledger = (store.ledger || []).filter((entry) => {
-      const date = asDate(entry.createdAt);
-      if (!date) return false;
-      if (from && date < from) return false;
-      if (to && date > to) return false;
-      return true;
-    });
+  const summaryOnly = data.summaryOnly === true;
+  if (from && to && from > to) {
+    return { success: false, code: "INVALID_PERIOD", error: "Дата начала позже даты окончания" };
+  }
+  const inPeriod = (value) => {
+    return (!!from || !!to) ? dateInRange(value, from, to) : !!asDate(value);
+  };
+  return readStoreAsync(moneyStatsScope(summaryOnly)).then(async (store) => {
+    const ledger = (store.ledger || []).filter((entry) => inPeriod(entry.createdAt));
+    const payments = (store.payments || []).filter((entry) => inPeriod(entry.createdAt));
+    const withdrawalRecords = (store.withdrawals || []).filter((entry) => inPeriod(entry.createdAt));
     const byType = {};
     let topUps = 0;
     let orderCommissions = 0;
     let refunds = 0;
+    let cashCommissionCharged = 0;
+    let cashCommissionRefunded = 0;
     let failedTopUps = 0;
     let pendingTopUps = 0;
     let withdrawals = 0;
@@ -781,18 +858,22 @@ async function getMoneyStatsAsync(data = {}, auth) {
       const amount = asNumber(entry.amount) || 0;
       byType[entry.type] = (byType[entry.type] || 0) + amount;
       if (entry.type === "driver_top_up") topUps += amount;
-      if (entry.type === "order_commission") orderCommissions += amount;
-      if (entry.type.includes("refund")) refunds += amount;
+      if (entry.type === "order_commission") {
+        orderCommissions += amount;
+        cashCommissionCharged += commissionCash(entry) ?? 0;
+      }
+      if (entry.type === "order_commission_refund") {
+        refunds += amount;
+        cashCommissionRefunded += commissionCash(entry) ?? 0;
+      }
       if (entry.type === "payment_failed") failedTopUps += amount;
       if (entry.type === "driver_withdrawal") withdrawals += amount;
     }
-    for (const payment of store.payments || []) {
-      const status = normalizeString(payment.status).toLowerCase();
-      if (status === "pending") pendingTopUps += asNumber(payment.amount) || 0;
+    for (const payment of payments) {
+      if (normalizeString(payment.status).toLowerCase() === "pending") pendingTopUps += asNumber(payment.amount) || 0;
     }
-    for (const withdrawal of store.withdrawals || []) {
-      const status = normalizeString(withdrawal.status).toLowerCase();
-      if (status === "pending") pendingWithdrawals += asNumber(withdrawal.amount) || 0;
+    for (const withdrawal of withdrawalRecords) {
+      if (normalizeString(withdrawal.status).toLowerCase() === "pending") pendingWithdrawals += asNumber(withdrawal.amount) || 0;
     }
     const driverBalances = [...(store.users || [])]
       .filter((user) => user.isDriver === true || normalizeString(user.statusDriver))
@@ -816,7 +897,7 @@ async function getMoneyStatsAsync(data = {}, auth) {
       },
       totals: {
         ledgerCount: ledger.length,
-        paymentsCount: (store.payments || []).length,
+        paymentsCount: payments.length,
         topUps,
         pendingTopUps,
         failedTopUps,
@@ -824,15 +905,30 @@ async function getMoneyStatsAsync(data = {}, auth) {
         pendingWithdrawals,
         orderCommissions,
         refunds,
+        cashCommissionCharged,
+        cashCommissionRefunded,
+        netCashCommission: Math.round((cashCommissionCharged - cashCommissionRefunded) * 100) / 100,
         totalDriverBalance,
         negativeDriverBalance,
         driversWithBalance: driverBalances.filter((user) => user.balance !== 0).length,
       },
       byType,
-      ledger,
-      payments: store.payments || [],
-      withdrawals: store.withdrawals || [],
-      driverBalances,
+      ...(summaryOnly ? (() => {
+        const orders = (store.orders || []).filter((order) => inPeriod(order.createdAt ?? order.date));
+        const completed = orders.filter((order) => Number(order.status) === 5);
+        const registrations = store.users.filter((user) =>
+          user.role !== "admin" && inPeriod(user.createdAt));
+        return { dashboard: {
+          orderCount: orders.length,
+          completedCount: completed.length,
+          cancelledCount: orders.filter((order) => Number(order.status) === 6).length,
+          completedTurnover: completed.reduce((sum, order) => sum + (asNumber(order.price) || 0), 0),
+          drivers: store.users.filter((user) => user.isDriver === true).length,
+          onlineDrivers: store.users.filter((user) => user.isDriver === true && user.driverOnLine === true && hasMinimumDriverBalance(user)).length,
+          newDrivers: registrations.filter((user) => user.isDriver === true).length,
+          newPassengers: registrations.filter((user) => user.isDriver !== true).length,
+        }};
+      })() : { ledger, payments, withdrawals: withdrawalRecords, driverBalances }),
     };
   });
 }

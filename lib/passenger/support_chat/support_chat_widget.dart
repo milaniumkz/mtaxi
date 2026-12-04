@@ -1,3 +1,6 @@
+import '/design/mtaxi_theme.dart';
+import '/design/screen_heading.dart';
+import '/backend/uploads/mtaxi_network_image.dart';
 import 'dart:async';
 
 import '/auth/backend_auth/auth_util.dart';
@@ -10,14 +13,13 @@ import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/upload_data.dart';
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 import 'support_chat_model.dart';
 export 'support_chat_model.dart';
 
-const _mtaxiMint = Color(0xFF126E68);
-const _mtaxiOrange = Color(0xFFE6BD63);
+const _mtaxiMint = Color(0xFF104D38);
+const _mtaxiOrange = Color(0xFFD5A039);
 const _mtaxiText = Color(0xFF1B242B);
 const _mtaxiMuted = Color(0xFF5C6862);
 
@@ -130,167 +132,38 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
     BuildContext context,
     Map<String, dynamic> data,
   ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
-    final surface2 = isDark ? const Color(0xFF243437) : const Color(0xFFFFFFFF);
-    final textColor = isDark ? Colors.white : _mtaxiText;
-    final borderColor =
-        isDark ? const Color(0xFF2C3A3F) : const Color(0xFFE8EBE5);
+    final scheme = Theme.of(context).colorScheme;
+    Widget contact(String title, String phone, IconData icon, VoidCallback onTap) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 5),
+          child: MTaxiCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              dense: true,
+              leading: Icon(icon, color: scheme.primary, size: 20),
+              title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(_formatPhone(phone)),
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: onTap,
+            ),
+          ),
+        );
+
     final whatsAppPhone = (data['whatsAppPhone'] ?? '').toString().trim();
     final callPhone = (data['callPhone'] ?? '').toString().trim();
     if (whatsAppPhone.isEmpty && callPhone.isEmpty) {
       return const SizedBox.shrink();
     }
-
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: borderColor,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Связаться со службой поддержки',
-              style: FlutterFlowTheme.of(context).titleSmall.override(
-                    font: TextStyle(
-                      fontFamily: 'Noto Sans',
-                      fontWeight:
-                          FlutterFlowTheme.of(context).titleSmall.fontWeight,
-                      fontStyle:
-                          FlutterFlowTheme.of(context).titleSmall.fontStyle,
-                    ),
-                    color: textColor,
-                    fontWeight:
-                        FlutterFlowTheme.of(context).titleSmall.fontWeight,
-                    fontStyle:
-                        FlutterFlowTheme.of(context).titleSmall.fontStyle,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                if (whatsAppPhone.isNotEmpty)
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => _openWhatsApp(whatsAppPhone),
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF25D366),
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF25D366)
-                                  .withValues(alpha: 0.22),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const FaIcon(
-                              FontAwesomeIcons.whatsapp,
-                              size: 18,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                'Написать в WhatsApp',
-                                overflow: TextOverflow.ellipsis,
-                                style: FlutterFlowTheme.of(context)
-                                    .bodyMedium
-                                    .override(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            const Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 18,
-                              color: Colors.white,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                if (whatsAppPhone.isNotEmpty) const SizedBox(width: 8),
-                if (callPhone.isNotEmpty)
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => _callSupportPhone(callPhone),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: surface2,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: borderColor,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.call,
-                              size: 16,
-                              color: _mtaxiMint,
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                'Позвонить',
-                                overflow: TextOverflow.ellipsis,
-                                style: FlutterFlowTheme.of(context)
-                                    .bodySmall
-                                    .override(color: _mtaxiText),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            if (whatsAppPhone.isNotEmpty)
-              Text(
-                'WhatsApp: ${_formatPhone(whatsAppPhone)}',
-                style: FlutterFlowTheme.of(context)
-                    .bodySmall
-                    .override(color: _mtaxiMuted),
-              ),
-            if (callPhone.isNotEmpty)
-              Text(
-                'Телефон: ${_formatPhone(callPhone)}',
-                style: FlutterFlowTheme.of(context)
-                    .bodySmall
-                    .override(color: _mtaxiMuted),
-              ),
-          ],
-        ),
-      ),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+      child: Column(children: [
+        if (whatsAppPhone.isNotEmpty)
+          contact('Написать в WhatsApp', whatsAppPhone, Icons.chat_outlined,
+              () => _openWhatsApp(whatsAppPhone)),
+        if (callPhone.isNotEmpty)
+          contact('Позвонить', callPhone, Icons.call_outlined,
+              () => _callSupportPhone(callPhone)),
+      ]),
     );
   }
 
@@ -761,7 +634,7 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
         insetPadding: const EdgeInsets.all(16),
         backgroundColor: Colors.black,
         child: InteractiveViewer(
-          child: Image.network(url, fit: BoxFit.contain),
+          child: MTaxiNetworkImage(url, fit: BoxFit.contain),
         ),
       ),
     );
@@ -891,14 +764,11 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final normalizedImageUrl = (imageUrl ?? '').trim();
-    final bubbleColor = isMine
-        ? _mtaxiOrange
-        : (isDark ? const Color(0xFF13191D) : const Color(0xFFF0F3EC));
-    final textColor =
-        isMine ? const Color(0xFF1B242B) : (isDark ? Colors.white : _mtaxiText);
-    final mutedColor = isDark ? const Color(0xFF9EA8B0) : _mtaxiMuted;
+    final bubbleColor = isMine ? MTaxiDesign.selected(context) : MTaxiDesign.card(context);
+    final textColor = Theme.of(context).colorScheme.onSurface;
+    final mutedColor = isDark ? const Color(0xFFB5CBBF) : _mtaxiMuted;
     final borderColor =
-        isDark ? const Color(0xFF2C3A3F) : const Color(0xFFE8EBE5);
+        isDark ? const Color(0xFF365449) : const Color(0xFFE8EBE5);
 
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
@@ -932,7 +802,7 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
                   onTap: () => _openImagePreview(normalizedImageUrl),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: Image.network(
+                    child: MTaxiNetworkImage(
                       normalizedImageUrl,
                       fit: BoxFit.cover,
                     ),
@@ -958,7 +828,7 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
                 style: FlutterFlowTheme.of(context).bodySmall.override(
                       color: failed
                           ? const Color(0xFF993F32)
-                          : (isMine ? const Color(0xFF1B242B) : mutedColor),
+                          : (mutedColor),
                     ),
               ),
               if (failed) ...[
@@ -966,7 +836,7 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
                 Text(
                   'Проверьте интернет и отправьте ещё раз',
                   style: FlutterFlowTheme.of(context).bodySmall.override(
-                        color: isMine ? const Color(0xFF1B242B) : mutedColor,
+                        color: mutedColor,
                       ),
                 ),
               ],
@@ -1037,12 +907,12 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = isDark ? const Color(0xFF1B2528) : const Color(0xFFFCFCFA);
-    final surface = isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
+    final pageBg = isDark ? const Color(0xFF14261F) : const Color(0xFFF3F3E9);
+    final surface = isDark ? const Color(0xFF20362E) : const Color(0xFFFFFFFF);
     final textColor = isDark ? Colors.white : _mtaxiText;
-    final mutedColor = isDark ? const Color(0xFF9EA8B0) : _mtaxiMuted;
+    final mutedColor = isDark ? const Color(0xFFB5CBBF) : _mtaxiMuted;
     final borderColor =
-        isDark ? const Color(0xFF2C3A3F) : const Color(0xFFE8EBE5);
+        isDark ? const Color(0xFF365449) : const Color(0xFFE8EBE5);
     if (!_loading && _chatRef == null) {
       _scheduleEnsureChatRetry();
     }
@@ -1058,24 +928,7 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
           backgroundColor: surface,
           iconTheme: IconThemeData(color: textColor),
           automaticallyImplyLeading: true,
-          title: Text(
-            'Служба поддержки',
-            style: FlutterFlowTheme.of(context).headlineMedium.override(
-                  font: TextStyle(
-                    fontFamily: 'Noto Sans',
-                    fontWeight:
-                        FlutterFlowTheme.of(context).headlineMedium.fontWeight,
-                    fontStyle:
-                        FlutterFlowTheme.of(context).headlineMedium.fontStyle,
-                  ),
-                  color: textColor,
-                  fontSize: 22.0,
-                  letterSpacing: 0.0,
-                  fontWeight: FontWeight.w700,
-                  fontStyle:
-                      FlutterFlowTheme.of(context).headlineMedium.fontStyle,
-                ),
-          ),
+          title: const MTaxiBrand(compact: true),
           centerTitle: false,
           elevation: 0.0,
         ),
@@ -1084,6 +937,16 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
             top: true,
             child: Column(
               children: [
+                if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(14, 9, 14, 0),
+                    child: Align(alignment: Alignment.centerLeft,
+                      child: MTaxiScreenHeading(
+                        icon: Icons.chat_outlined,
+                        section: 'ПРОФИЛЬ И ПОМОЩЬ',
+                        title: 'Служба поддержки',
+                      )),
+                  ),
                 FutureBuilder<Map<String, dynamic>>(
                   future: getBackendContentDocument('supportContacts'),
                   builder: (context, snapshot) => _buildSupportContactsPanel(
@@ -1091,6 +954,7 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
                     snapshot.data ?? const <String, dynamic>{},
                   ),
                 ),
+                ],
                 Expanded(
                   child: _chatRef == null
                       ? (_pendingMessages.isNotEmpty
@@ -1219,7 +1083,7 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
                         ),
                 ),
                 Container(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
                   color: pageBg,
                   child: Row(
                     children: [
@@ -1264,13 +1128,13 @@ class _SupportChatWidgetState extends State<SupportChatWidget> {
                               vertical: 14,
                             ),
                             enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(9),
                               borderSide: BorderSide(
                                 color: borderColor,
                               ),
                             ),
                             focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(9),
                               borderSide: const BorderSide(
                                 color: _mtaxiOrange,
                               ),

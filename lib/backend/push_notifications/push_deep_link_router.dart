@@ -34,6 +34,7 @@ class PushDeepLinkRouter {
   };
   static const Set<String> _allowedAdminRoutes = {
     'adminHome',
+    'adminCrm',
     'adminSupportChats',
     'adminSupportChat',
     'adminNotifications',

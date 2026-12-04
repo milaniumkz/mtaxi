@@ -1,9 +1,14 @@
+import '/trips/driver_order_navigation.dart';
+import '/trips/driver_position_filter.dart';
 import '/design/bottom_navigation.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '/design/order_preview.dart';
 import '/design/mtaxi_theme.dart';
-import '/design/map_attribution.dart';
-import 'package:flutter_map/flutter_map.dart' as maps;
-import 'package:latlong2/latlong.dart' as geo;
+import '/design/screen_heading.dart';
+import '/backend/push_notifications/push_notifications_util.dart'
+    show syncCurrentFcmTokenState;
+import '/backend/push_notifications/driver_order_notifications.dart';
+import '/trips/driver_background_location.dart';
 import '/trips/order_offers.dart';
 import '/auth/backend_auth/auth_util.dart';
 import '/backend/app_settings/app_settings.dart';
@@ -33,9 +38,8 @@ import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-const _mtaxiMint = Color(0xFF126E68);
+const _mtaxiMint = Color(0xFF104D38);
 const _mtaxiMuted = Color(0xFF5C6862);
-const _mtaxiLightText = Color(0xFF17111D);
 
 class HomeDriverWidget extends StatefulWidget {
   const HomeDriverWidget({
@@ -57,14 +61,20 @@ class HomeDriverWidget extends StatefulWidget {
 class _HomeDriverWidgetState extends State<HomeDriverWidget> {
   late HomeDriverModel _model;
   bool _tabActive = true;
-  bool _showFeed = false;
+  bool _availabilityBusy = false;
+  final _gpsFilter = DriverPositionFilter();
+  DateTime? _gpsTimestamp;
+  final Set<String> _nearbySeen = {};
   String? _feedType;
+  Stream<List<OrderRecord>>? _cachedOrderStream;
   bool _redirectingToPassengerMode = false;
   bool _recoveringActiveDriverOrder = false;
   bool _openingAcceptedDriverOrder = false;
+  String? _navigatedAcceptedOrderPath;
 
   final scaffoldKey = GlobalKey<ScaffoldState>();
   LatLng? currentUserLocationValue;
+  double? _lastGpsAccuracy;
   String? _locationError;
   final Set<String> _seenOrderIds = {};
   final Map<String, DocumentReference> _visibleOrderRefsById = {};
@@ -77,9 +87,6 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
   final Set<String> _dismissedUnavailableOrderIds = {};
   final Set<String> _notifiedUnavailableOrderIds = {};
   final Set<String> _acceptedOrderIds = {};
-  final Set<String> _autoClosingUnavailableOrderIds = {};
-  List<OrderRecord> _lastNonEmptyDriverOrders = const [];
-  DateTime? _lastNonEmptyDriverOrdersAt;
   static const _uuid = Uuid();
   static const String _seenOrderSoundPrefsKey = 'driver_seen_order_sound_ids';
   static const int _seenOrderSoundLimit = 250;
@@ -89,8 +96,17 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
   Duration get _pendingOrderTtl =>
       Duration(minutes: _runtimeSettings.orderPendingTtlMin);
 
-  double get _driverMinBalanceToTakeOrder =>
-      _runtimeSettings.driverMinBalanceToTakeOrder;
+  static const double _minimumDriverBalance = 100;
+  bool get _hasMinimumDriverBalance =>
+      (currentUserDocument?.balance ?? 0) >= _minimumDriverBalance;
+  bool get _isOnline {
+    final user = currentUserDocument?.snapshotData;
+    final availability = user?['driverOnLine'];
+    final online = availability is bool
+        ? availability
+        : user?['roleState'] == 'DRIVER_ONLINE';
+    return online && _hasMinimumDriverBalance;
+  }
 
   DocumentReference? _authDriverDocRef() {
     final authUid = currentUserUid.trim();
@@ -203,9 +219,7 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
           if (!mounted) return;
           context.goNamed(
             HomeDriverOrderWidget.routeName,
-            queryParameters: {
-              'orderDocPath': optimisticLocalRef.path,
-            },
+            queryParameters: {'orderDocPath': optimisticLocalRef.path},
             extra: <String, dynamic>{
               kTransitionInfoKey: TransitionInfo(
                 hasTransition: true,
@@ -243,9 +257,7 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
       if (!mounted) return;
       context.goNamed(
         HomeDriverOrderWidget.routeName,
-        queryParameters: {
-          'orderDocPath': recoveredOrderRef.path,
-        },
+        queryParameters: {'orderDocPath': recoveredOrderRef.path},
         extra: <String, dynamic>{
           kTransitionInfoKey: TransitionInfo(
             hasTransition: true,
@@ -367,17 +379,6 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
     return 'Расстояние: ${distance.toStringAsFixed(distance >= 10 ? 0 : 1)} км';
   }
 
-  Widget _orderDistanceText(OrderRecord order, {TextStyle? style}) {
-    final label = _orderDistanceLabel(order);
-    if (label == null) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6.0),
-      child: Text(label, style: style),
-    );
-  }
-
   DateTime? _orderDate(OrderRecord order) {
     final dateCreateRaw = order.snapshotData['dateCreate'];
     final createdAtRaw = order.snapshotData['created_at'];
@@ -393,8 +394,9 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
     }
     final elapsed = DateTime.now().difference(date);
     if (!elapsed.isNegative && elapsed < const Duration(minutes: 1))
-      return FFLocalizations.of(context)
-          .getVariableText(ruText: 'Только что', kkText: 'Жаңа ғана');
+      return FFLocalizations.of(
+        context,
+      ).getVariableText(ruText: 'Только что', kkText: 'Жаңа ғана');
     return dateTimeFormat(
       "Hm",
       date,
@@ -406,114 +408,46 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
     BuildContext context,
     OrderRecord order,
     String orderType,
-    UsersRecord? passenger,
   ) {
+    final scheme = Theme.of(context).colorScheme;
+    final from = _safeOrderAddress(order, 'ot');
+    final to = _safeOrderAddress(order, 'kuda');
+    final distance = _orderDistanceLabel(order);
     final comment = orderType == 'delivery'
         ? _orderDeliveryItem(order.snapshotData)
         : _orderComment(order.snapshotData, order.comment);
-    final from = _safeOrderAddress(order, 'ot');
-    final to = _safeOrderAddress(order, 'kuda');
-    return MTaxiCard(
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            Text(_orderTypeTitle(orderType),
-                style: const TextStyle(fontSize: 12)),
-            Text(_orderTimeLabel(context, order),
-                style: const TextStyle(fontSize: 12))
-          ]),
-      const SizedBox(height: 16),
-      Text(from,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 10),
-      Text('→ $to'),
-      if (_orderDistanceLabel(order) != null) ...[
-        const SizedBox(height: 10),
-        _orderDistanceText(order)
-      ],
-      if (comment.isNotEmpty) ...[const SizedBox(height: 10), Text(comment)],
-      const SizedBox(height: 18),
-      Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 10,
-          children: [
-            Text(formatAppCurrency(order.price),
-                style:
-                    const TextStyle(fontSize: 27, fontWeight: FontWeight.w700)),
-            const DecoratedBox(
-                decoration: BoxDecoration(
-                    color: MTaxiDesign.gold,
-                    borderRadius: BorderRadius.all(Radius.circular(14))),
-                child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    child: Text('Посмотреть',
-                        style: TextStyle(
-                            color: MTaxiDesign.ink,
-                            fontWeight: FontWeight.w700)))),
-          ]),
-    ]));
-  }
-
-  Widget _intercityBadge() {
+    final accent = orderType == 'delivery' ? MTaxiDesign.gold : MTaxiDesign.teal;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.fromLTRB(11, 9, 10, 9),
       decoration: BoxDecoration(
-        color: MTaxiDesign.muted.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: MTaxiDesign.muted),
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: scheme.outlineVariant),
+        boxShadow: [BoxShadow(color: accent, offset: const Offset(-3, 0))],
       ),
-      child: const Text(
-        'МЕЖГОРОД',
-        style: TextStyle(
-          color: MTaxiDesign.muted,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
+      child: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(7),
+          decoration: BoxDecoration(color: MTaxiDesign.selected(context),
+            borderRadius: BorderRadius.circular(7)),
+          child: Icon(orderType == 'delivery' ? Icons.inventory_2_outlined : Icons.receipt_long_outlined,
+            size: 18, color: scheme.primary),
         ),
-      ),
-    );
-  }
-
-  Widget _deliveryBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0xFF126E68).withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF126E68)),
-      ),
-      child: const Text(
-        'ДОСТАВКА',
-        style: TextStyle(
-          color: const Color(0xFF126E68),
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-
-  Widget _taxiBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0xFF126E68).withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF126E68)),
-      ),
-      child: const Text(
-        'ТАКСИ',
-        style: TextStyle(
-          color: const Color(0xFF126E68),
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
+        const SizedBox(width: 9),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${_orderTypeTitle(orderType)} · ${formatAppCurrency(order.price)}',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 3),
+          Text([if (from.isNotEmpty || to.isNotEmpty) '$from → $to', if (distance != null) distance,
+            if (comment.isNotEmpty) comment, _orderTimeLabel(context, order)].join(' · '),
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+        ])),
+        const SizedBox(width: 8),
+        Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.chevron_right, color: scheme.primary),
+          Text('Посмотреть', style: TextStyle(fontSize: 9, color: scheme.primary)),
+        ]),
+      ]),
     );
   }
 
@@ -589,20 +523,20 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
             !(ModalRoute.of(context)?.isCurrent ?? true) ||
             (WidgetsBinding.instance.lifecycleState != null &&
                 WidgetsBinding.instance.lifecycleState !=
-                    AppLifecycleState.resumed)) return;
+                    AppLifecycleState.resumed))
+          return;
         await _resolveLocation();
         if (!_tabActive || !mounted) return;
         final location = currentUserLocationValue;
         if (location != null) {
-          await makeCloudCall(
-            'updateUserPreferences',
-            {
-              'coords': {
-                'latitude': location.latitude,
-                'longitude': location.longitude,
-              },
+          await makeCloudCall('updateUserPreferences', {
+            'coords': {
+              'latitude': location.latitude,
+              'longitude': location.longitude,
+              'accuracy': _lastGpsAccuracy,
+              'timestamp': _gpsTimestamp?.toUtc().toIso8601String(),
             },
-          );
+          });
         }
       },
       startImmediately: true,
@@ -614,8 +548,9 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
       return widget.emptyText;
     }
     final radius = _maxOrderDistanceKm;
-    final radiusText =
-        radius % 1 == 0 ? radius.toStringAsFixed(0) : radius.toStringAsFixed(1);
+    final radiusText = radius % 1 == 0
+        ? radius.toStringAsFixed(0)
+        : radius.toStringAsFixed(1);
     return FFLocalizations.of(context).getVariableText(
       ruText: 'Нет заказов в радиусе $radiusText км',
       kkText: '$radiusText км радиуста тапсырыс жоқ',
@@ -652,7 +587,7 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
   }
 
   Stream<List<OrderRecord>> _driverOrderStream() {
-    return availableDriverOrdersStreamFromBackend(
+    return _cachedOrderStream ??= availableDriverOrdersStreamFromBackend(
       driverLocation: () =>
           currentUserLocationValue ?? currentUserDocument?.coords,
       radiusKm: _maxOrderDistanceKm,
@@ -662,6 +597,7 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
   Future<void> _resolveLocation() async {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!mounted) return;
       if (!serviceEnabled) {
         setState(() {
           _locationError = 'Включите геолокацию';
@@ -673,6 +609,7 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
+      if (!mounted) return;
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
         setState(() {
@@ -682,15 +619,21 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
         return;
       }
       final position = await getSafeCurrentPosition(
-        accuracy: LocationAccuracy.high,
+        accuracy: LocationAccuracy.bestForNavigation,
         timeLimit: const Duration(seconds: 8),
       );
+      if (!mounted || !_gpsFilter.accept(position)) return;
+      _gpsTimestamp = position.timestamp;
       setState(() {
         _locationError = null;
-        currentUserLocationValue =
-            LatLng(position.latitude, position.longitude);
+        _lastGpsAccuracy = position.accuracy;
+        currentUserLocationValue = LatLng(
+          position.latitude,
+          position.longitude,
+        );
       });
     } catch (_) {
+      if (!mounted) return;
       setState(() {
         _locationError = 'Не удалось получить геолокацию';
         currentUserLocationValue = null;
@@ -758,7 +701,11 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
   }
 
   Future<void> _openAcceptedDriverOrder(DocumentReference orderRef) async {
-    if (!mounted) return;
+    if (!mounted ||
+        _navigatedAcceptedOrderPath == orderRef.path ||
+        !(ModalRoute.of(context)?.isCurrent ?? true))
+      return;
+    _navigatedAcceptedOrderPath = orderRef.path;
     setState(() {
       _openingAcceptedDriverOrder = true;
     });
@@ -775,41 +722,19 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
     _stabilizeAcceptedDriverOrder(orderRef.path);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.goNamed(
-        HomeDriverOrderWidget.routeName,
-        queryParameters: {
-          'orderDocPath': orderRef.path,
-        },
-        extra: <String, dynamic>{
-          kTransitionInfoKey: TransitionInfo(
-            hasTransition: true,
-            transitionType: PageTransitionType.scale,
-            alignment: Alignment.bottomCenter,
-          ),
-        },
-      );
+      openDriverOrderOnce(context, orderRef.path);
     });
   }
 
-  Future<void> _acceptAndOpenDriverOrder(
-    BuildContext context,
-    OrderRecord order,
-  ) async {
+  Future<void> _acceptAndOpenDriverOrder(OrderRecord order) async {
     if (_takingOrderIds.contains(order.reference.id)) {
       return;
     }
     setState(() {
       _takingOrderIds.add(order.reference.id);
-      _openingAcceptedDriverOrder = true;
     });
-    _acceptedOrderIds.add(order.reference.id);
     _dismissedUnavailableOrderIds.remove(order.reference.id);
     _notifiedUnavailableOrderIds.remove(order.reference.id);
-    _autoClosingUnavailableOrderIds.remove(order.reference.id);
-
-    if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
-    }
 
     final result = await _takeOrder(order);
     if (!mounted) {
@@ -823,17 +748,21 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
     final accepted = result['accepted'] == true;
     final code = (result['code'] ?? '').toString().trim();
     final message = (result['message'] ?? '').toString().trim();
-    final acceptedOrderDocPath =
-        (result['orderDocPath'] ?? '').toString().trim();
-    final acceptedDriverDocPath =
-        (result['driverDocPath'] ?? '').toString().trim();
-
+    final acceptedOrderDocPath = (result['orderDocPath'] ?? '')
+        .toString()
+        .trim();
     if (!accepted) {
       setState(() {
         _openingAcceptedDriverOrder = false;
         _acceptedOrderIds.remove(order.reference.id);
       });
-      if (code == 'ORDER_ALREADY_TAKEN' || code == 'ORDER_NOT_ACTIVE') {
+      if (const {
+        'ORDER_ALREADY_TAKEN',
+        'ORDER_ALREADY_ACCEPTED',
+        'ORDER_NOT_ACTIVE',
+        'ORDER_NOT_AVAILABLE',
+        'OWN_ORDER_FORBIDDEN',
+      }.contains(code)) {
         _dismissedUnavailableOrderIds.add(order.reference.id);
       }
       _showDriverFeedMessage(
@@ -844,29 +773,10 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
       return;
     }
 
+    _acceptedOrderIds.add(order.reference.id);
     final authoritativeOrderRef = acceptedOrderDocPath.isNotEmpty
         ? BackendRefs.instance.doc(acceptedOrderDocPath)
         : order.reference;
-    if (acceptedDriverDocPath.startsWith('users/')) {
-      try {
-        final response = await makeCloudCall('getSessionBootstrap', const {});
-        currentUserDocument =
-            await applyBackendUserResponse(response) ?? currentUserDocument;
-      } catch (_) {}
-    }
-    FFAppState().syncLegacyOrderRefs(
-      passengerOrderRef: getEffectivePassengerLegacyOrderRef(),
-      driverOrderRef: authoritativeOrderRef,
-    );
-    FFAppState().markDriverOrderAcceptedLocally(
-      authoritativeOrderRef,
-      driverDocPath: acceptedDriverDocPath.isNotEmpty
-          ? acceptedDriverDocPath
-          : _authoritativeDriverPath(),
-    );
-    UserModeResolver.setTransientRoleState('DRIVER_ON_TRIP');
-    FFAppState().update(() {});
-    _stabilizeAcceptedDriverOrder(authoritativeOrderRef.path);
     await _openAcceptedDriverOrder(authoritativeOrderRef);
   }
 
@@ -882,20 +792,14 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 2),
-      ),
+      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
     );
   }
 
   void _showDriverFeedMessage(String message) {
     final messengerContext = scaffoldKey.currentContext ?? context;
     ScaffoldMessenger.of(messengerContext).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 3),
-      ),
+      SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
     );
   }
 
@@ -996,92 +900,182 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
     super.dispose();
   }
 
-  Widget _driverLanding(LatLng center) {
+  Future<void> _toggleAvailability() async {
+    if (_availabilityBusy) return;
+    setState(() => _availabilityBusy = true);
+    final online = _isOnline;
+    try {
+      bool notifications = true;
+      if (!online && _hasMinimumDriverBalance) {
+        notifications = await enableDriverOrderNotifications();
+        await _resolveLocation();
+      }
+      final location = currentUserLocationValue;
+      final r = await makeCloudCall('updateUserPreferences', {
+        'targetRoleState': online ? 'DRIVER_OFFLINE' : 'DRIVER_ONLINE',
+        if (!online && location != null)
+          'coords': {
+            'latitude': location.latitude,
+            'longitude': location.longitude,
+            'accuracy': _lastGpsAccuracy,
+            'timestamp': _gpsTimestamp?.toUtc().toIso8601String(),
+          },
+      });
+      if (r['success'] != true) {
+        if (r['code'] == 'DRIVER_MINIMUM_BALANCE' && r['user'] is Map) {
+          currentUserDocument =
+              await applyBackendUserResponse(r) ??
+                  currentUserDocument;
+          UserModeResolver.setTransientRoleState('DRIVER_OFFLINE');
+          FFAppState().update(() {});
+        }
+        throw StateError(
+          r['error']?.toString() ?? 'Не удалось изменить статус',
+        );
+      }
+      currentUserDocument =
+          await applyBackendUserResponse(r) ?? currentUserDocument;
+      UserModeResolver.setTransientRoleState(
+        online ? 'DRIVER_OFFLINE' : 'DRIVER_ONLINE',
+      );
+      await syncCurrentFcmTokenState(orderAlertsEnabled: !online);
+      await DriverBackgroundLocation.sync(
+        currentUserDocument == null
+            ? null
+            : Map<String, dynamic>.from(currentUserDocument!.snapshotData),
+      );
+      FFAppState().update(() {});
+      if (!online && !notifications && mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Вы на линии. Для всплывающих заказов разрешите уведомления и на Android — показ поверх других приложений.',
+            ),
+          ),
+        );
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is StateError
+                  ? e.message.toString()
+                  : 'Не удалось изменить статус. Повторите.',
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _availabilityBusy = false);
+    }
+  }
+
+  Widget _offlineFeed(BuildContext context) {
+    final l10n = FFLocalizations.of(context);
+    String tr(String ru, String kk) =>
+        l10n.getVariableText(ruText: ru, kkText: kk);
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: MTaxiBrand(compact: true),
+        ),
+        const SizedBox(height: 12),
+        MTaxiScreenHeading(
+          icon: Icons.directions_car_outlined,
+          section: tr('ВОДИТЕЛЬ · СМЕНА', 'ЖҮРГІЗУШІ · АУЫСЫМ'),
+          title: tr('Вы не на линии', 'Сіз желіде емессіз'),
+          description: _hasMinimumDriverBalance
+              ? tr(
+                  'Выйдите на линию, чтобы видеть заказы рядом.',
+                  'Жақын маңдағы тапсырыстарды көру үшін желіге шығыңыз.',
+                )
+              : tr(
+                  'Для выхода на линию пополните баланс минимум до 100 ₸.',
+                  'Желіге шығу үшін теңгерімді кемінде 100 ₸-ге дейін толықтырыңыз.',
+                ),
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          key: const ValueKey('driver-online-toggle'),
+          onPressed: _availabilityBusy || !_hasMinimumDriverBalance
+              ? null
+              : _toggleAvailability,
+          child: Text(_availabilityBusy
+              ? tr('Подтверждаем…', 'Расталуда…')
+              : tr('Выйти на линию', 'Желіге шығу')),
+        ),
+      ],
+    );
+  }
+
+  Widget _driverFeedShell(Widget child) {
+    final online = _isOnline;
+    final scheme = Theme.of(context).colorScheme;
+    final city = currentUserDocument?.city.trim() ?? '';
     String tr(String ru, String kk) =>
         FFLocalizations.of(context).getVariableText(ruText: ru, kkText: kk);
-    final user = currentUserDocument;
-    return Column(children: [
-      Expanded(
-          child: Stack(children: [
-        maps.FlutterMap(
-            options: maps.MapOptions(
-                initialCenter: geo.LatLng(center.latitude, center.longitude),
-                initialZoom: 14,
-                maxZoom: 18),
-            children: [
-              maps.TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.mtaxi.app'),
-              if (currentUserLocationValue != null)
-                maps.MarkerLayer(markers: [
-                  maps.Marker(
-                      point: geo.LatLng(center.latitude, center.longitude),
-                      width: 44,
-                      height: 44,
-                      child: const Icon(Icons.local_taxi,
-                          size: 36, color: MTaxiDesign.ink))
-                ]),
-              const MTaxiMapAttribution(),
-            ]),
-        const Positioned(top: 36, left: 22, child: MTaxiBrand()),
-      ])),
-      ConstrainedBox(
-          constraints:
-              BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .5),
-          child: SingleChildScrollView(
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(tr('Хорошего дня!', 'Күніңіз сәтті өтсін!'),
-                        style: const TextStyle(
-                            fontSize: 27, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 16),
-                    MTaxiCard(
-                        child: Wrap(spacing: 24, runSpacing: 16, children: [
-                      Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(tr('Денежный счёт', 'Ақша шоты')),
-                            const SizedBox(height: 6),
-                            Text(
-                                user == null
-                                    ? '—'
-                                    : formatAppCurrency(user.balance),
-                                style: const TextStyle(
-                                    fontSize: 22, fontWeight: FontWeight.w700))
-                          ]),
-                      Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(tr(
-                                'Бонусы на комиссию', 'Комиссияға бонустар')),
-                            const SizedBox(height: 6),
-                            Text(
-                                user?.snapshotData['bonusBalance'] is num
-                                    ? formatAppCurrency(
-                                        (user!.snapshotData['bonusBalance']
-                                                as num)
-                                            .toDouble())
-                                    : '—',
-                                style: const TextStyle(
-                                    fontSize: 22, fontWeight: FontWeight.w700))
-                          ]),
-                    ])),
-                    const SizedBox(height: 18),
-                    FilledButton(
-                        style: FilledButton.styleFrom(
-                            backgroundColor: MTaxiDesign.ink,
-                            foregroundColor: Colors.white),
-                        onPressed: () => setState(() => _showFeed = true),
-                        child:
-                            Text(tr('Смотреть заказы', 'Тапсырыстарды қарау'))),
-                    const SizedBox(height: 12),
-                    Text(
-                        tr('Бонусы оплачивают комиссию сервиса. Деньги и бонусы учитываются отдельно.',
-                            'Бонустар сервис комиссиясын төлейді. Ақша мен бонустар бөлек есептеледі.'),
-                        style: const TextStyle(fontSize: 12)),
-                  ]))),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [MTaxiDesign.ink, MTaxiDesign.forest]),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            const DefaultTextStyle(style: TextStyle(color: MTaxiDesign.paper),
+              child: MTaxiBrand(compact: true)),
+            if (city.isNotEmpty)
+              Flexible(child: DecoratedBox(
+                decoration: BoxDecoration(color: MTaxiDesign.paper, borderRadius: BorderRadius.circular(7)),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  child: Text(city, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: MTaxiDesign.forest, fontSize: 12, fontWeight: FontWeight.w700))),
+              )),
+          ]),
+          const SizedBox(height: 6),
+          Text(tr('ВОДИТЕЛЬ · СМЕНА', 'ЖҮРГІЗУШІ · АУЫСЫМ'),
+            style: const TextStyle(color: MTaxiDesign.gold, fontSize: 10,
+              fontWeight: FontWeight.w700, letterSpacing: 1)),
+          const SizedBox(height: 2),
+          Text(tr('Лента заказов', 'Тапсырыстар тізімі'),
+            style: const TextStyle(color: MTaxiDesign.paper, fontSize: 26, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: MTaxiCard(
+              color: MTaxiDesign.nightSelected,
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('Денежный счёт', 'Ақша шоты'),
+                  style: const TextStyle(color: MTaxiDesign.paper, fontSize: 12)),
+                Text(formatAppCurrency(currentUserDocument?.balance ?? 0),
+                  style: const TextStyle(color: MTaxiDesign.gold, fontWeight: FontWeight.w700)),
+              ]),
+            )),
+            const SizedBox(width: 8),
+            Expanded(child: FilledButton(
+              key: const ValueKey('driver-online-toggle'),
+              onPressed: _availabilityBusy ? null : _toggleAvailability,
+              style: FilledButton.styleFrom(
+                backgroundColor: online ? MTaxiDesign.nightSelected : scheme.primary,
+                foregroundColor: online ? MTaxiDesign.paper : scheme.onPrimary,
+                minimumSize: const Size(0, 46),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                side: const BorderSide(color: MTaxiDesign.nightSelected),
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(online ? tr('На линии', 'Желіде') : tr('Не на линии', 'Желіде емес'),
+                  style: const TextStyle(fontSize: 12)),
+                Text(_availabilityBusy ? tr('Подтверждаем…', 'Расталуда…') :
+                  online ? tr('Сойти с линии', 'Желіден шығу') : tr('Выйти на линию', 'Желіге шығу'),
+                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+              ]),
+            )),
+          ]),
+        ]),
+      ),
+      Expanded(child: child),
     ]);
   }
 
@@ -1089,12 +1083,9 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
   Widget build(BuildContext context) {
     context.watch<FFAppState>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = isDark ? const Color(0xFF1B2528) : const Color(0xFFFCFCFA);
-    final surface = isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
-    final textColor = isDark ? Colors.white : _mtaxiLightText;
-    final mutedColor = isDark ? const Color(0xFF9EA8B0) : _mtaxiMuted;
-    final borderColor =
-        isDark ? const Color(0xFF2C3A3F) : const Color(0xFFE8EDF1);
+    final pageBg = isDark ? const Color(0xFF14261F) : const Color(0xFFF3F3E9);
+    final surface = isDark ? const Color(0xFF20362E) : const Color(0xFFFFFFFF);
+    final mutedColor = isDark ? const Color(0xFFB5CBBF) : _mtaxiMuted;
     if (!UserModeResolver.canOpenDriverScreens(currentUserDocument)) {
       if (_shouldHoldDriverFlowDuringSync()) {
         _recoverActiveDriverOrderIfNeeded();
@@ -1113,18 +1104,16 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                       width: 40.0,
                       height: 40.0,
                       child: CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          _mtaxiMint,
-                        ),
+                        valueColor: AlwaysStoppedAnimation<Color>(_mtaxiMint),
                       ),
                     ),
                     const SizedBox(height: 16),
                     Text(
                       'Синхронизируем режим водителя...',
                       textAlign: TextAlign.center,
-                      style: FlutterFlowTheme.of(context)
-                          .bodyMedium
-                          .override(color: mutedColor),
+                      style: FlutterFlowTheme.of(
+                        context,
+                      ).bodyMedium.override(color: mutedColor),
                     ),
                   ],
                 ),
@@ -1152,9 +1141,9 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
               child: Text(
                 'Переключаем в режим пассажира...',
                 textAlign: TextAlign.center,
-                style: FlutterFlowTheme.of(context)
-                    .bodyMedium
-                    .override(color: mutedColor),
+                style: FlutterFlowTheme.of(
+                  context,
+                ).bodyMedium.override(color: mutedColor),
               ),
             ),
           ),
@@ -1168,13 +1157,29 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
         key: scaffoldKey,
         backgroundColor: pageBg,
         body: SafeArea(
-          top: true,
-          child: Center(
-            child: Text(
-              _locationError ?? 'Включите геолокацию',
-              style: FlutterFlowTheme.of(context)
-                  .bodyMedium
-                  .override(color: mutedColor),
+          child: _driverFeedShell(
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _locationError ?? 'Включите геолокацию',
+                      textAlign: TextAlign.center,
+                      style: FlutterFlowTheme.of(
+                        context,
+                      ).bodyMedium.override(color: mutedColor),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _resolveLocation,
+                      icon: const Icon(Icons.my_location),
+                      label: const Text('Обновить геолокацию'),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -1215,9 +1220,9 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                         Text(
                           'Открываем информацию о заказе...',
                           textAlign: TextAlign.center,
-                          style: FlutterFlowTheme.of(context)
-                              .bodyMedium
-                              .override(color: mutedColor),
+                          style: FlutterFlowTheme.of(
+                            context,
+                          ).bodyMedium.override(color: mutedColor),
                         ),
                       ],
                     ),
@@ -1227,12 +1232,12 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
               final hasAuthoritativeActiveOrder = activeOrderRef != null;
               final shouldRecoverDriverOrderInBackground =
                   !_openingAcceptedDriverOrder &&
-                      !hasAuthoritativeActiveOrder &&
-                      (getEffectiveDriverLegacyOrderRef() != null ||
-                          getUserRoleState(currentUserDocument) ==
-                              'DRIVER_ON_TRIP' ||
-                          FFAppState()
-                              .shouldSuppressDriverOrderAuthoritativeRecovery());
+                  !hasAuthoritativeActiveOrder &&
+                  (getEffectiveDriverLegacyOrderRef() != null ||
+                      getUserRoleState(currentUserDocument) ==
+                          'DRIVER_ON_TRIP' ||
+                      FFAppState()
+                          .shouldSuppressDriverOrderAuthoritativeRecovery());
               if (shouldRecoverDriverOrderInBackground) {
                 _recoverActiveDriverOrderIfNeeded();
               }
@@ -1257,29 +1262,38 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                         Text(
                           'Открываем активный заказ...',
                           textAlign: TextAlign.center,
-                          style: FlutterFlowTheme.of(context)
-                              .bodyMedium
-                              .override(color: mutedColor),
+                          style: FlutterFlowTheme.of(
+                            context,
+                          ).bodyMedium.override(color: mutedColor),
                         ),
                       ],
                     ),
                   ),
                 );
               }
-              if (!_showFeed) return _driverLanding(effectiveLocation);
+              if (!_isOnline && !shouldRecoverDriverOrderInBackground) {
+                return _offlineFeed(context);
+              }
               final orderStream = _driverOrderStream();
-              return StreamBuilder<List<OrderRecord>>(
+              return _driverFeedShell(StreamBuilder<List<OrderRecord>>(
                   stream: orderStream,
                   initialData: const [],
                   builder: (context, snapshot) {
                     if (snapshot.hasError) {
                       return Center(
-                        child: Text(
-                          'Не удалось загрузить заказы',
-                          style: FlutterFlowTheme.of(context)
-                              .bodyMedium
-                              .override(color: _mtaxiMuted),
-                        ),
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                          Text(FFLocalizations.of(context).getVariableText(
+                              ruText: 'Не удалось загрузить заказы',
+                              kkText: 'Тапсырыстар жүктелмеді')),
+                          TextButton(
+                              onPressed: () =>
+                                  setState(() => _cachedOrderStream = null),
+                              child: Text(FFLocalizations.of(context)
+                                  .getVariableText(
+                                      ruText: 'Повторить',
+                                      kkText: 'Қайталау'))),
+                        ]),
                       );
                     }
                     final driverOrderRecordList =
@@ -1290,195 +1304,218 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                         _dismissedUnavailableOrderIds.add(order.reference.id);
                       }
                     }
-                    _trackOrderCancellation(driverOrderRecordList);
+            _trackOrderCancellation(driverOrderRecordList);
                     final now = DateTime.now();
                     final allowedTypes = widget.allowedTypes;
-                    final driverCityKey =
-                        _normalizedCityKey(currentUserDocument?.city);
-                    final visibleOrders = driverOrderRecordList.where((order) {
-                      final dateCreateRaw = order.snapshotData['dateCreate'];
-                      final date = order.date ??
-                          (dateCreateRaw is DateTime ? dateCreateRaw : null);
-                      final statusRaw = order.snapshotData['status'];
-                      final parsedStatus = statusRaw is num
-                          ? statusRaw.toInt()
-                          : int.tryParse(statusRaw?.toString() ?? '');
-                      final status = parsedStatus ?? 0;
-                      if (status != 0 || date == null) {
-                        return false;
-                      }
-                      if (!_isOrderDelayElapsed(now, date)) {
-                        return false;
-                      }
-                      final type =
-                          (order.snapshotData['type'] as String?) ?? 'taxi';
-                      if (_feedType != null && type != _feedType) return false;
-                      if (allowedTypes != null && allowedTypes.isNotEmpty) {
-                        if (!allowedTypes.contains(type)) {
-                          return false;
-                        }
-                      }
-                      if (order.snapshotData['backendSource'] == true) {
-                        return now.difference(date) < _pendingOrderTtl;
-                      }
-                      final coordsForDistance =
-                          order.otCoords ?? order.kudaCoords;
-                      if (coordsForDistance == null) {
-                        final orderCityKey = _normalizedCityKey(order.city);
-                        if (driverCityKey.isEmpty ||
-                            orderCityKey.isEmpty ||
-                            driverCityKey != orderCityKey) {
-                          return false;
-                        }
-                        return now.difference(date) < _pendingOrderTtl;
-                      }
-                      if (!_isWithinDriverOrderRadius(coordsForDistance)) {
-                        return false;
-                      }
-                      return now.difference(date) < _pendingOrderTtl;
-                    }).toList()
-                      ..sort((a, b) {
-                        final aType = (a.snapshotData['type'] as String?) ?? '';
-                        final bType = (b.snapshotData['type'] as String?) ?? '';
-                        if (aType == 'intercity' && bType != 'intercity') {
-                          return -1;
-                        }
-                        if (aType != 'intercity' && bType == 'intercity') {
-                          return 1;
-                        }
-                        return (b.date ?? now).compareTo(a.date ?? now);
-                      });
-                    final nowAfterFilter = DateTime.now();
-                    if (visibleOrders.isNotEmpty) {
-                      _lastNonEmptyDriverOrders = List<OrderRecord>.from(
-                        visibleOrders,
-                      );
-                      _lastNonEmptyDriverOrdersAt = nowAfterFilter;
-                    }
-                    final canHoldLastOrders = visibleOrders.isEmpty &&
-                        _lastNonEmptyDriverOrders.isNotEmpty &&
-                        _lastNonEmptyDriverOrdersAt != null &&
-                        nowAfterFilter.difference(
-                              _lastNonEmptyDriverOrdersAt!,
-                            ) <
-                            const Duration(seconds: 3);
-                    final displayOrders = canHoldLastOrders
-                        ? List<OrderRecord>.from(_lastNonEmptyDriverOrders)
-                        : visibleOrders;
+                    final driverCityKey = _normalizedCityKey(
+                      currentUserDocument?.city,
+                    );
+                    final visibleOrders =
+                        driverOrderRecordList.where((order) {
+                          final dateCreateRaw =
+                              order.snapshotData['dateCreate'];
+                          final date =
+                              order.date ??
+                              (dateCreateRaw is DateTime
+                                  ? dateCreateRaw
+                                  : null);
+                          final statusRaw = order.snapshotData['status'];
+                          final parsedStatus = statusRaw is num
+                              ? statusRaw.toInt()
+                              : int.tryParse(statusRaw?.toString() ?? '');
+                          final status = parsedStatus ?? 0;
+                          if (status != 0 || date == null) {
+                            return false;
+                          }
+                          if (!_isOrderDelayElapsed(now, date)) {
+                            return false;
+                          }
+                          final type =
+                              (order.snapshotData['type'] as String?) ?? 'taxi';
+                          if (_feedType != null && type != _feedType)
+                            return false;
+                          if (allowedTypes != null && allowedTypes.isNotEmpty) {
+                            if (!allowedTypes.contains(type)) {
+                              return false;
+                            }
+                          }
+                          if (order.snapshotData['backendSource'] == true) {
+                            return now.difference(date) < _pendingOrderTtl;
+                          }
+                          final coordsForDistance =
+                              order.otCoords ?? order.kudaCoords;
+                          if (coordsForDistance == null) {
+                            final orderCityKey = _normalizedCityKey(order.city);
+                            if (driverCityKey.isEmpty ||
+                                orderCityKey.isEmpty ||
+                                driverCityKey != orderCityKey) {
+                              return false;
+                            }
+                            return now.difference(date) < _pendingOrderTtl;
+                          }
+                          if (!_isWithinDriverOrderRadius(coordsForDistance)) {
+                            return false;
+                          }
+                          return now.difference(date) < _pendingOrderTtl;
+                        }).toList()..sort((a, b) {
+                          final aType =
+                              (a.snapshotData['type'] as String?) ?? '';
+                          final bType =
+                              (b.snapshotData['type'] as String?) ?? '';
+                          if (aType == 'intercity' && bType != 'intercity') {
+                            return -1;
+                          }
+                          if (aType != 'intercity' && bType == 'intercity') {
+                            return 1;
+                          }
+                          return (b.date ?? now).compareTo(a.date ?? now);
+                        });
+                    final displayOrders = visibleOrders;
                     _trackVisibleOrderAvailability(context, displayOrders);
                     displayOrders.removeWhere(
-                      (order) => _dismissedUnavailableOrderIds
-                          .contains(order.reference.id),
+                      (order) => _dismissedUnavailableOrderIds.contains(
+                        order.reference.id,
+                      ),
                     );
-                    if (_soundEnabledUi) {
-                      _playNewOrderSounds(displayOrders);
+                    if (_isOnline && currentUserLocationValue != null) {
+                      for (final order in displayOrders) {
+                        final point = order.otCoords;
+                        if (point == null ||
+                            _nearbySeen.contains(order.reference.id))
+                          continue;
+                        final distance = Geolocator.distanceBetween(
+                          currentUserLocationValue!.latitude,
+                          currentUserLocationValue!.longitude,
+                          point.latitude,
+                          point.longitude,
+                        );
+                        if (_lastGpsAccuracy != null &&
+                            _lastGpsAccuracy! > 0 &&
+                            distance + _lastGpsAccuracy! <= 1000) {
+                          _nearbySeen.add(order.reference.id);
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted)
+                              unawaited(
+                                showNearbyDriverOrder({
+                                  'type': 'ORDER_AVAILABLE',
+                                  'overlayEligible': 'true',
+                                  'orderDocPath': order.reference.path,
+                                  'sentAtMs': DateTime.now()
+                                      .millisecondsSinceEpoch
+                                      .toString(),
+                                }),
+                              );
+                          });
+                          break;
+                        }
+                      }
+                    }
+                    if (_soundEnabledUi && kIsWeb && _isOnline) {
+                      _playNewOrderSounds(
+                        displayOrders
+                            .where(
+                              (o) =>
+                                  o.otCoords != null &&
+                                  currentUserLocationValue != null &&
+                                  Geolocator.distanceBetween(
+                                            currentUserLocationValue!.latitude,
+                                            currentUserLocationValue!.longitude,
+                                            o.otCoords!.latitude,
+                                            o.otCoords!.longitude,
+                                          ) +
+                                          (_lastGpsAccuracy ?? 1001) <=
+                                      1000,
+                            )
+                            .toList(),
+                      );
                     }
 
                     return Column(
                       mainAxisSize: MainAxisSize.max,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
+                          child: DriverBonusCard(),
+                        ),
                         Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Row(children: [
-                              IconButton(
-                                  tooltip: 'К карте',
-                                  onPressed: () =>
-                                      setState(() => _showFeed = false),
-                                  icon: const Icon(Icons.arrow_back)),
-                              Expanded(
-                                  child: SingleChildScrollView(
-                                      scrollDirection: Axis.horizontal,
-                                      child: Row(children: [
-                                        for (final entry in <String?, String>{
-                                          null: 'Все',
-                                          'taxi': 'Такси',
-                                          'delivery': 'Доставка'
-                                        }.entries)
-                                          Padding(
-                                              padding: const EdgeInsets.only(
-                                                  right: 8),
-                                              child: ChoiceChip(
-                                                  label: Text(entry.value),
-                                                  selected:
-                                                      _feedType == entry.key,
-                                                  selectedColor:
-                                                      MTaxiDesign.gold,
-                                                  onSelected: (_) => setState(
-                                                      () => _feedType =
-                                                          entry.key)))
-                                      ])))
-                            ])),
-                        const DriverBonusCard(),
-                        Container(
-                          height: 58,
-                          color: surface,
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Заказы рядом',
-                            style: FlutterFlowTheme.of(context)
-                                .titleLarge
-                                .override(
-                                  color: textColor,
-                                  fontWeight: FontWeight.w800,
+                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+                          child: Row(children: [
+                            for (final entry in <String?, String>{
+                              null: 'Все',
+                              'taxi': 'Такси',
+                              'delivery': 'Доставка',
+                            }.entries)
+                              Expanded(child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 2),
+                                child: ChoiceChip(
+                                  label: Center(child: Text(entry.value, textAlign: TextAlign.center)),
+                                  labelPadding: EdgeInsets.zero,
+                                  selected: _feedType == entry.key,
+                                  selectedColor: MTaxiDesign.selected(context),
+                                  backgroundColor: surface,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    side: BorderSide(color: Theme.of(context).dividerColor),
+                                  ),
+                                  onSelected: (_) => setState(() => _feedType = entry.key),
                                 ),
-                          ),
+                              )),
+                          ]),
                         ),
                         if (displayOrders.isEmpty)
                           Expanded(
-                            child: Center(
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 24),
-                                child: Text(
-                                  _emptyText(context),
-                                  textAlign: TextAlign.center,
-                                  style: FlutterFlowTheme.of(context)
-                                      .bodyMedium
-                                      .override(color: mutedColor),
+                            child: ListView(
+                              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                              children: [
+                                MTaxiScreenHeading(
+                                  icon: Icons.search_outlined,
+                                  section: FFLocalizations.of(context)
+                                      .getVariableText(
+                                        ruText: 'ВОДИТЕЛЬ · СМЕНА',
+                                        kkText: 'ЖҮРГІЗУШІ · АУЫСЫМ',
+                                      ),
+                                  title: FFLocalizations.of(context)
+                                      .getVariableText(
+                                        ruText: 'Нет заказов рядом',
+                                        kkText: 'Маңайда тапсырыс жоқ',
+                                      ),
+                                  description: _emptyText(context),
                                 ),
-                              ),
+                              ],
                             ),
                           )
                         else
                           Expanded(
                             child: ListView.builder(
-                              padding:
-                                  const EdgeInsets.fromLTRB(22, 12, 22, 24),
+                              padding: const EdgeInsets.fromLTRB(
+                                14,
+                                4,
+                                14,
+                                16,
+                              ),
                               itemCount: displayOrders.length,
                               itemBuilder: (context, driverIndex) {
                                 final driverOrderRecord =
                                     displayOrders[driverIndex];
-                                final orderType = (driverOrderRecord
-                                        .snapshotData['type'] as String?) ??
+                                final orderType =
+                                    (driverOrderRecord.snapshotData['type']
+                                        as String?) ??
                                     'taxi';
                                 return Padding(
-                                  padding: const EdgeInsets.only(bottom: 24.0),
+                                  padding: const EdgeInsets.only(bottom: 8.0),
                                   child: InkWell(
                                     splashColor: Colors.transparent,
                                     focusColor: Colors.transparent,
                                     hoverColor: Colors.transparent,
                                     highlightColor: Colors.transparent,
                                     onTap: () async {
-                                      final parentContext = context;
-                                      final isVip = (currentUserDocument
-                                              ?.snapshotData['vip'] as bool?) ??
-                                          false;
-                                      if (!isVip &&
-                                          ((currentUserDocument?.balance ?? 0) +
-                                                  ((currentUserDocument
-                                                                      ?.snapshotData[
-                                                                  'bonusBalance']
-                                                              as num?)
-                                                          ?.toDouble() ??
-                                                      0)) <
-                                              _driverMinBalanceToTakeOrder) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
+                                      if (!_hasMinimumDriverBalance) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
                                           SnackBar(
-                                            content: Text(
-                                              'Пополните счет',
-                                            ),
+                                            content: Text('Пополните счет'),
                                             duration: Duration(seconds: 2),
                                           ),
                                         );
@@ -1486,11 +1523,13 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                       }
                                       if (activeOrderRef?.id != null &&
                                           activeOrderRef?.id != '') {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
                                           SnackBar(
                                             content: Text(
-                                                'У вас уже есть активный заказ'),
+                                              'У вас уже есть активный заказ',
+                                            ),
                                             duration: Duration(seconds: 2),
                                           ),
                                         );
@@ -1498,8 +1537,25 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                       }
                                       final previewStream =
                                           orderDetailsStreamFromBackend(
-                                              driverOrderRecord.reference.path);
-                                      var openingAssignedOrder = false;
+                                            driverOrderRecord.reference.path,
+                                            reportUnavailable: true,
+                                          );
+                                      var previewClosing = false;
+                                      bool closePreview(
+                                        BuildContext sheetContext,
+                                      ) {
+                                        if (previewClosing ||
+                                            !sheetContext.mounted ||
+                                            ModalRoute.of(
+                                                  sheetContext,
+                                                )?.isCurrent !=
+                                                true)
+                                          return false;
+                                        previewClosing = true;
+                                        Navigator.of(sheetContext).pop();
+                                        return true;
+                                      }
+
                                       await showModalBottomSheet(
                                         isScrollControlled: true,
                                         backgroundColor: surface,
@@ -1517,25 +1573,47 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                             child: StreamBuilder<OrderRecord>(
                                               stream: previewStream,
                                               initialData: driverOrderRecord,
-                                              builder:
-                                                  (context, orderSnapshot) {
+                                              builder: (context, orderSnapshot) {
                                                 final wasAcceptedLocally =
                                                     _acceptedOrderIds.contains(
-                                                  driverOrderRecord
-                                                      .reference.id,
-                                                );
+                                                      driverOrderRecord
+                                                          .reference
+                                                          .id,
+                                                    );
                                                 final isTakingThisOrder =
                                                     _takingOrderIds.contains(
-                                                  driverOrderRecord
-                                                      .reference.id,
-                                                );
+                                                      driverOrderRecord
+                                                          .reference
+                                                          .id,
+                                                    );
+                                                if (orderSnapshot.error
+                                                        is OrderDetailsUnavailable &&
+                                                    !wasAcceptedLocally &&
+                                                    !isTakingThisOrder) {
+                                                  WidgetsBinding.instance
+                                                      .addPostFrameCallback((_) {
+                                                    if (!mounted ||
+                                                        !closePreview(context)) {
+                                                      return;
+                                                    }
+                                                    setState(() => _dismissedUnavailableOrderIds
+                                                        .add(driverOrderRecord.reference.id));
+                                                    _showOrderUnavailableOnce(
+                                                      this.context,
+                                                      driverOrderRecord.reference.id,
+                                                      'Заказ уже недоступен',
+                                                    );
+                                                  });
+                                                }
                                                 if (orderSnapshot.hasError) {
                                                   if (wasAcceptedLocally ||
                                                       isTakingThisOrder) {
-                                                    _stabilizeAcceptedDriverOrder(
-                                                      driverOrderRecord
-                                                          .reference.path,
-                                                    );
+                                                    if (wasAcceptedLocally)
+                                                      _stabilizeAcceptedDriverOrder(
+                                                        driverOrderRecord
+                                                            .reference
+                                                            .path,
+                                                      );
                                                     return const SizedBox(
                                                       height: 220,
                                                       child: Center(
@@ -1549,15 +1627,17 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                                     child: Center(
                                                       child: Padding(
                                                         padding:
-                                                            const EdgeInsets
-                                                                .all(16.0),
+                                                            const EdgeInsets.all(
+                                                              16.0,
+                                                            ),
                                                         child: Text(
                                                           'Не удалось загрузить заказ. Попробуйте открыть его снова.',
                                                           textAlign:
                                                               TextAlign.center,
-                                                          style: FlutterFlowTheme
-                                                                  .of(context)
-                                                              .bodyMedium,
+                                                          style:
+                                                              FlutterFlowTheme.of(
+                                                                context,
+                                                              ).bodyMedium,
                                                         ),
                                                       ),
                                                     ),
@@ -1576,76 +1656,87 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                                     orderSnapshot.data!;
                                                 final isOrderAvailable =
                                                     liveOrder.status == 0 &&
-                                                        liveOrder.idDriver ==
-                                                            null;
+                                                    liveOrder.idDriver == null;
                                                 final isAssignedToCurrentDriver =
                                                     liveOrder.status < 5 &&
-                                                        (liveOrder.idDriver
-                                                                    ?.path ==
-                                                                _authoritativeDriverPath() ||
-                                                            wasAcceptedLocally);
+                                                    (liveOrder.idDriver?.path ==
+                                                        _authoritativeDriverPath());
                                                 if (isAssignedToCurrentDriver &&
                                                     liveOrder.status >= 2 &&
-                                                    !openingAssignedOrder &&
-                                                    (ModalRoute.of(context)
-                                                            ?.isCurrent ??
+                                                    !previewClosing &&
+                                                    (ModalRoute.of(
+                                                          context,
+                                                        )?.isCurrent ??
                                                         false)) {
-                                                  openingAssignedOrder = true;
                                                   WidgetsBinding.instance
-                                                      .addPostFrameCallback(
-                                                          (_) async {
-                                                    if (!mounted ||
-                                                        !context.mounted)
-                                                      return;
-                                                    Navigator.of(context).pop();
-                                                    await _openAcceptedDriverOrder(
-                                                        liveOrder.reference);
-                                                  });
+                                                      .addPostFrameCallback((
+                                                        _,
+                                                      ) async {
+                                                        if (!mounted ||
+                                                            !closePreview(
+                                                              context,
+                                                            ))
+                                                          return;
+                                                        await _openAcceptedDriverOrder(
+                                                          liveOrder.reference,
+                                                        );
+                                                      });
                                                 }
                                                 if (!isOrderAvailable &&
                                                     !isAssignedToCurrentDriver &&
                                                     !_takingOrderIds.contains(
                                                       liveOrder.reference.id,
                                                     ) &&
-                                                    _autoClosingUnavailableOrderIds
-                                                        .add(
-                                                      liveOrder.reference.id,
-                                                    )) {
+                                                    !previewClosing) {
                                                   WidgetsBinding.instance
-                                                      .addPostFrameCallback(
-                                                          (_) {
-                                                    if (!mounted) return;
-                                                    _dismissedUnavailableOrderIds
-                                                        .add(liveOrder
-                                                            .reference.id);
-                                                    Navigator.of(context)
-                                                        .maybePop();
-                                                    _showOrderUnavailableOnce(
-                                                      parentContext,
-                                                      liveOrder.reference.id,
-                                                      _unavailableOrderMessage(
-                                                        liveOrder,
-                                                      ),
-                                                    );
-                                                  });
+                                                      .addPostFrameCallback((
+                                                        _,
+                                                      ) {
+                                                        if (!mounted ||
+                                                            !closePreview(
+                                                              context,
+                                                            ))
+                                                          return;
+                                                        setState(
+                                                          () => _dismissedUnavailableOrderIds
+                                                              .add(
+                                                                liveOrder
+                                                                    .reference
+                                                                    .id,
+                                                              ),
+                                                        );
+                                                        _showOrderUnavailableOnce(
+                                                          this.context,
+                                                          liveOrder
+                                                              .reference
+                                                              .id,
+                                                          _unavailableOrderMessage(
+                                                            liveOrder,
+                                                          ),
+                                                        );
+                                                      });
                                                 }
 
                                                 return GestureDetector(
                                                   onTap: () {
-                                                    FocusScope.of(context)
-                                                        .unfocus();
+                                                    FocusScope.of(
+                                                      context,
+                                                    ).unfocus();
                                                     FocusManager
-                                                        .instance.primaryFocus
+                                                        .instance
+                                                        .primaryFocus
                                                         ?.unfocus();
                                                   },
                                                   child: Padding(
                                                     padding:
                                                         MediaQuery.viewInsetsOf(
-                                                            context),
+                                                          context,
+                                                        ),
                                                     child: Container(
-                                                      height: MediaQuery.sizeOf(
-                                                                  context)
-                                                              .height *
+                                                      height:
+                                                          MediaQuery.sizeOf(
+                                                            context,
+                                                          ).height *
                                                           0.88,
                                                       decoration: BoxDecoration(
                                                         color: surface,
@@ -1659,7 +1750,8 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                                           'ot': liveOrder.ot,
                                                           'kuda':
                                                               liveOrder.kuda,
-                                                          'fromPoint': liveOrder
+                                                          'fromPoint':
+                                                              liveOrder
                                                                       .otCoords ==
                                                                   null
                                                               ? null
@@ -1669,9 +1761,10 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                                                       .latitude,
                                                                   'lng': liveOrder
                                                                       .otCoords!
-                                                                      .longitude
+                                                                      .longitude,
                                                                 },
-                                                          'toPoint': liveOrder
+                                                          'toPoint':
+                                                              liveOrder
                                                                       .kudaCoords ==
                                                                   null
                                                               ? null
@@ -1681,35 +1774,52 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                                                       .latitude,
                                                                   'lng': liveOrder
                                                                       .kudaCoords!
-                                                                      .longitude
-                                                                }
+                                                                      .longitude,
+                                                                },
                                                         },
                                                         unavailable:
                                                             !isOrderAvailable,
                                                         busy: _takingOrderIds
-                                                            .contains(liveOrder
-                                                                .reference.id),
-                                                        onOffer: () =>
-                                                            proposeDriverPrice(
-                                                                context,
+                                                            .contains(
+                                                              liveOrder
+                                                                  .reference
+                                                                  .id,
+                                                            ),
+                                                        onOffer: () {},
+                                                        onOfferPrice: (price) async {
+                                                          if (!closePreview(
+                                                            context,
+                                                          ))
+                                                            return;
+                                                          final accepted =
+                                                              await proposeDriverPrice(
+                                                                this.context,
                                                                 liveOrder
                                                                     .reference
                                                                     .path,
-                                                                initialPrice:
-                                                                    liveOrder
-                                                                        .price
-                                                                        .toInt()),
-                                                        onAccept: () async {
-                                                          if (isAssignedToCurrentDriver) {
-                                                            Navigator.pop(
-                                                                context);
+                                                                price: price,
+                                                              );
+                                                          if (accepted &&
+                                                              mounted)
                                                             await _openAcceptedDriverOrder(
-                                                                liveOrder
-                                                                    .reference);
+                                                              liveOrder
+                                                                  .reference,
+                                                            );
+                                                        },
+                                                        onAccept: () async {
+                                                          if (!closePreview(
+                                                            context,
+                                                          ))
+                                                            return;
+                                                          if (isAssignedToCurrentDriver) {
+                                                            await _openAcceptedDriverOrder(
+                                                              liveOrder
+                                                                  .reference,
+                                                            );
                                                           } else if (isOrderAvailable) {
                                                             await _acceptAndOpenDriverOrder(
-                                                                parentContext,
-                                                                liveOrder);
+                                                              liveOrder,
+                                                            );
                                                           }
                                                         },
                                                       ),
@@ -1722,86 +1832,8 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                                         },
                                       ).then((value) => safeSetState(() {}));
                                     },
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: surface,
-                                        borderRadius:
-                                            BorderRadius.circular(12.0),
-                                        border: Border.all(color: borderColor),
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.max,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          Row(
-                                            mainAxisSize: MainAxisSize.max,
-                                            children: [
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.fromLTRB(
-                                                        12, 10, 6, 8),
-                                                child: Text(
-                                                  _orderTimeLabel(
-                                                    context,
-                                                    driverOrderRecord,
-                                                  ),
-                                                  style: FlutterFlowTheme.of(
-                                                          context)
-                                                      .bodyMedium
-                                                      .override(
-                                                        font: TextStyle(
-                                                          fontFamily:
-                                                              'Noto Sans',
-                                                          fontWeight:
-                                                              FlutterFlowTheme.of(
-                                                                      context)
-                                                                  .bodyMedium
-                                                                  .fontWeight,
-                                                          fontStyle:
-                                                              FlutterFlowTheme.of(
-                                                                      context)
-                                                                  .bodyMedium
-                                                                  .fontStyle,
-                                                        ),
-                                                        fontSize: 12.0,
-                                                        color: _mtaxiMuted,
-                                                        letterSpacing: 0.0,
-                                                        fontWeight:
-                                                            FlutterFlowTheme.of(
-                                                                    context)
-                                                                .bodyMedium
-                                                                .fontWeight,
-                                                        fontStyle:
-                                                            FlutterFlowTheme.of(
-                                                                    context)
-                                                                .bodyMedium
-                                                                .fontStyle,
-                                                      ),
-                                                ),
-                                              ),
-                                              if (orderType == 'intercity') ...[
-                                                const SizedBox(width: 4),
-                                                _intercityBadge(),
-                                              ],
-                                              if (orderType == 'delivery') ...[
-                                                const SizedBox(width: 4),
-                                                _deliveryBadge(),
-                                              ],
-                                              if (orderType == 'taxi') ...[
-                                                const SizedBox(width: 4),
-                                                _taxiBadge(),
-                                              ],
-                                            ],
-                                          ),
-                                          _buildDriverOrderSummary(
-                                            context,
-                                            driverOrderRecord,
-                                            orderType,
-                                            null,
-                                          ),
-                                        ],
-                                      ),
+                                    child: _buildDriverOrderSummary(
+                                      context, driverOrderRecord, orderType,
                                     ),
                                   ),
                                 );
@@ -1810,7 +1842,9 @@ class _HomeDriverWidgetState extends State<HomeDriverWidget> {
                           ),
                       ],
                     );
-                  });
+                  },
+                ),
+              );
             },
           ),
         ),

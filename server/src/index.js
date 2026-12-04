@@ -10,9 +10,10 @@ const {
   requestIdMiddleware,
   securityHeadersMiddleware,
   trustProxyForEnv,
-  uploadStaticOptionsForEnv,
+  privateUploadStaticOptions,
 } = require("./http_config");
-const { uploadDir } = require("./media");
+const { uploadDir, mediaFilename, authorizeMediaAsync } = require("./media");
+const { verifyBearerToken } = require('./auth');
 const {
   handleDriverTopUpPaymentCallbackAsync,
   localPaymentPageEnabled,
@@ -20,6 +21,7 @@ const {
 const { startMaintenanceScheduler } = require("./maintenance_scheduler");
 const { storeHealth, withStoreAsync } = require("./store");
 const { configureLaunchDefaultsInStore } = require('../scripts/configure_launch_defaults');
+const whatsapp = require("./whatsapp");
 const { runPreflight } = require("../scripts/preflight");
 
 const app = express();
@@ -35,12 +37,21 @@ function legacyCreateTokenEnabled() {
 
 app.disable("x-powered-by");
 app.set("trust proxy", trustProxyForEnv());
-app.use(cors({ origin: corsOriginForEnv() }));
 app.use(securityHeadersMiddleware);
 app.use(requestIdMiddleware);
 app.use(accessLogMiddleware());
+app.use(cors({ origin: corsOriginForEnv() }));
 app.use(express.json({ limit: jsonBodyLimitForEnv() }));
-app.use("/uploads", express.static(uploadDir, uploadStaticOptionsForEnv()));
+app.use("/uploads", async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    const auth = await verifyBearerToken(req);
+    if (!auth?.user) return res.status(401).json({success:false,code:'UNAUTHENTICATED'});
+    const filename = mediaFilename(`/uploads${req.path}`);
+    if (!filename || !await authorizeMediaAsync(filename, auth)) return res.status(403).json({success:false,code:'MEDIA_FORBIDDEN'});
+    next();
+  } catch (error) { next(error); }
+}, express.static(uploadDir, privateUploadStaticOptions()));
 
 async function sendReadiness(res) {
   const store = await storeHealth();
@@ -138,6 +149,7 @@ app.get("/payments/kassa24/return", (req, res) => {
 });
 
 app.post("/call/:name", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const result = await dispatchCall(req.params.name, req.body || {}, req);
     res.json(result);
@@ -222,8 +234,10 @@ function startServer(options = {}) {
     const address = server.address();
     const actualPort = address && typeof address === "object" ? address.port : listenPort;
     console.log(`MTaxi backend listening on http://127.0.0.1:${actualPort}`);
+    if (options.port === undefined) whatsapp.start();
   });
-  return { server, scheduler, shutdownStarted: false };
+  const kaspiWorker = options.kaspiWorker === undefined ? require('./kaspi_pos/automation').startKaspiAutomation() : options.kaspiWorker;
+  return { server, scheduler, kaspiWorker, shutdownStarted: false };
 }
 
 function stopServer(runtime, signal = "shutdown") {
@@ -232,6 +246,8 @@ function stopServer(runtime, signal = "shutdown") {
   }
   runtime.shutdownStarted = true;
   runtime?.scheduler?.stop?.();
+  runtime?.kaspiWorker?.stop?.();
+  if (whatsapp.enabled()) void whatsapp.stop();
   runtime?.server?.close?.(() => {
     console.log(`MTaxi backend stopped after ${signal}`);
   });

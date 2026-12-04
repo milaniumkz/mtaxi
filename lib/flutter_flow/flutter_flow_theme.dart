@@ -142,12 +142,12 @@ class LightModeTheme extends FlutterFlowTheme {
   Color get tertiaryColor => tertiary;
 
   late Color primary = const Color(0xFFE6BD63);
-  late Color secondary = const Color(0xFF1B242B);
+  late Color secondary = const Color(0xFF153228);
   late Color tertiary = const Color(0xFFE6BD63);
-  late Color alternate = const Color(0xFFE8EBE5);
-  late Color primaryText = const Color(0xFF1B242B);
-  late Color secondaryText = const Color(0xFF5C6862);
-  late Color primaryBackground = const Color(0xFFFCFCFA);
+  late Color alternate = const Color(0xFFD3DFD2);
+  late Color primaryText = const Color(0xFF153228);
+  late Color secondaryText = const Color(0xFF425B50);
+  late Color primaryBackground = const Color(0xFFF3F3E9);
   late Color secondaryBackground = const Color(0xFFFFFFFF);
   late Color accent1 = const Color(0x4DE6BD63);
   late Color accent2 = const Color(0x331B242B);
@@ -212,122 +212,137 @@ class ThemeTypography extends Typography {
 
   final FlutterFlowTheme theme;
 
-  String get displayLargeFamily => 'Noto Sans';
+  String get displayLargeFamily => 'Liberation Sans';
   bool get displayLargeIsCustom => false;
   TextStyle get displayLarge => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.primaryText,
         fontWeight: FontWeight.normal,
         fontSize: 64.0,
       );
-  String get displayMediumFamily => 'Noto Sans';
+  String get displayMediumFamily => 'Liberation Sans';
   bool get displayMediumIsCustom => false;
   TextStyle get displayMedium => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.primaryText,
         fontWeight: FontWeight.normal,
         fontSize: 44.0,
       );
-  String get displaySmallFamily => 'Noto Sans';
+  String get displaySmallFamily => 'Liberation Sans';
   bool get displaySmallIsCustom => false;
   TextStyle get displaySmall => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.primaryText,
         fontWeight: FontWeight.w600,
         fontSize: 36.0,
       );
-  String get headlineLargeFamily => 'Noto Sans';
+  String get headlineLargeFamily => 'Liberation Sans';
   bool get headlineLargeIsCustom => false;
   TextStyle get headlineLarge => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.primaryText,
         fontWeight: FontWeight.w600,
         fontSize: 32.0,
       );
-  String get headlineMediumFamily => 'Noto Sans';
+  String get headlineMediumFamily => 'Liberation Sans';
   bool get headlineMediumIsCustom => false;
   TextStyle get headlineMedium => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.primaryText,
         fontWeight: FontWeight.normal,
         fontSize: 24.0,
       );
-  String get headlineSmallFamily => 'Noto Sans';
+  String get headlineSmallFamily => 'Liberation Sans';
   bool get headlineSmallIsCustom => false;
   TextStyle get headlineSmall => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.primaryText,
         fontWeight: FontWeight.w500,
         fontSize: 24.0,
       );
-  String get titleLargeFamily => 'Noto Sans';
+  String get titleLargeFamily => 'Liberation Sans';
   bool get titleLargeIsCustom => false;
   TextStyle get titleLarge => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.primaryText,
         fontWeight: FontWeight.w500,
         fontSize: 22.0,
       );
-  String get titleMediumFamily => 'Noto Sans';
+  String get titleMediumFamily => 'Liberation Sans';
   bool get titleMediumIsCustom => false;
   TextStyle get titleMedium => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.info,
         fontWeight: FontWeight.normal,
         fontSize: 18.0,
       );
-  String get titleSmallFamily => 'Noto Sans';
+  String get titleSmallFamily => 'Liberation Sans';
   bool get titleSmallIsCustom => false;
   TextStyle get titleSmall => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.info,
         fontWeight: FontWeight.w500,
         fontSize: 16.0,
       );
-  String get labelLargeFamily => 'Noto Sans';
+  String get labelLargeFamily => 'Liberation Sans';
   bool get labelLargeIsCustom => false;
   TextStyle get labelLarge => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.secondaryText,
         fontWeight: FontWeight.normal,
         fontSize: 16.0,
       );
-  String get labelMediumFamily => 'Noto Sans';
+  String get labelMediumFamily => 'Liberation Sans';
   bool get labelMediumIsCustom => false;
   TextStyle get labelMedium => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.secondaryText,
         fontWeight: FontWeight.normal,
         fontSize: 14.0,
       );
-  String get labelSmallFamily => 'Noto Sans';
+  String get labelSmallFamily => 'Liberation Sans';
   bool get labelSmallIsCustom => false;
   TextStyle get labelSmall => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.secondaryText,
         fontWeight: FontWeight.normal,
         fontSize: 12.0,
       );
-  String get bodyLargeFamily => 'Noto Sans';
+  String get bodyLargeFamily => 'Liberation Sans';
   bool get bodyLargeIsCustom => false;
   TextStyle get bodyLarge => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.primaryText,
         fontWeight: FontWeight.normal,
         fontSize: 16.0,
       );
-  String get bodyMediumFamily => 'Noto Sans';
+  String get bodyMediumFamily => 'Liberation Sans';
   bool get bodyMediumIsCustom => false;
   TextStyle get bodyMedium => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.primaryText,
         fontWeight: FontWeight.normal,
         fontSize: 14.0,
       );
-  String get bodySmallFamily => 'Noto Sans';
+  String get bodySmallFamily => 'Liberation Sans';
   bool get bodySmallIsCustom => false;
   TextStyle get bodySmall => TextStyle(
-        fontFamily: 'Noto Sans',
+        fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
         color: theme.primaryText,
         fontWeight: FontWeight.normal,
         fontSize: 12.0,
@@ -343,13 +358,13 @@ class DarkModeTheme extends FlutterFlowTheme {
   Color get tertiaryColor => tertiary;
 
   late Color primary = const Color(0xFF28D8C6);
-  late Color secondary = const Color(0xFF210B2C);
+  late Color secondary = const Color(0xFF20362E);
   late Color tertiary = const Color(0xFFFFC857);
-  late Color alternate = const Color(0xFF30223A);
+  late Color alternate = const Color(0xFF365449);
   late Color primaryText = const Color(0xFFFFFFFF);
-  late Color secondaryText = const Color(0xFF95A1AC);
-  late Color primaryBackground = const Color(0xFF12051B);
-  late Color secondaryBackground = const Color(0xFF1B0B25);
+  late Color secondaryText = const Color(0xFFB5CBBF);
+  late Color primaryBackground = const Color(0xFF14261F);
+  late Color secondaryBackground = const Color(0xFF20362E);
   late Color accent1 = const Color(0x4D28D8C6);
   late Color accent2 = const Color(0x33210B2C);
   late Color accent3 = const Color(0x4DFFC857);
@@ -377,7 +392,8 @@ extension TextStyleHelper on TextStyle {
   }) {
     return font != null
         ? font.copyWith(
-            fontFamily: 'Noto Sans',
+            fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
             color: color ?? this.color,
             fontSize: fontSize ?? this.fontSize,
             letterSpacing: letterSpacing ?? this.letterSpacing,
@@ -388,7 +404,8 @@ extension TextStyleHelper on TextStyle {
             shadows: shadows,
           )
         : copyWith(
-            fontFamily: 'Noto Sans',
+            fontFamily: 'Liberation Sans',
+        fontFamilyFallback: const ['Noto Sans'],
             package: package,
             color: color,
             fontSize: fontSize,

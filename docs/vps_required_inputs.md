@@ -12,7 +12,7 @@
 2. Домен API, например `api.mtaxi.kz`; он должен совпадать с host в `MTAXI_PUBLIC_BASE_URL`.
 3. DNS доступ, чтобы направить домен на VPS.
 4. HTTPS способ: nginx + сертификат или другой reverse proxy.
-5. Node.js 20+ и `npm` для predeploy/validate/ops tooling.
+5. Node.js 22.12+ и `npm` для predeploy/validate/ops tooling.
 6. Проверка входа по паролю и порядок ручного восстановления через администратора. SMS-провайдер не нужен.
 7. Payment provider:
    - HTTPS redirect URL template с `{{paymentId}}` и `{{amount}}`;

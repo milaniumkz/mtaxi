@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '/admin/admin_utils.dart';
+import '/admin/crm/admin_crm_workspace.dart';
 import '/auth/backend_auth/auth_util.dart';
+import '/design/mtaxi_theme.dart';
 
 import '/backend/push_notifications/push_notifications_handler.dart'
     show PushNotificationsHandler;
@@ -235,9 +237,19 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           builder: (context, params) => AdminDriverStatsWidget(),
         ),
         FFRoute(
+          name: AdminCrmWorkspace.routeName,
+          path: AdminCrmWorkspace.routePath,
+          requireAuth: true,
+          builder: (context, params) => const AdminCrmWorkspace(),
+        ),
+        FFRoute(
           name: AdminMoneyStatsWidget.routeName,
           path: AdminMoneyStatsWidget.routePath,
-          builder: (context, params) => const AdminMoneyStatsWidget(),
+          builder: (context, params) => AdminMoneyStatsWidget(
+            from: params.getParam<String>('from', ParamType.String),
+            to: params.getParam<String>('to', ParamType.String),
+            cashOnly: params.getParam<String>('cashOnly', ParamType.String) == 'true',
+          ),
         ),
         FFRoute(
           name: SettingsWidget.routeName,
@@ -320,7 +332,13 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
                   ParamType.String,
                 ) ??
                 '';
-            return AdminCollectionWidget(collectionName: collectionName);
+            return AdminCollectionWidget(
+              collectionName: collectionName,
+              initialUserRole: params.getParam<String>('role', ParamType.String),
+              initialFrom: params.getParam<String>('from', ParamType.String),
+              initialTo: params.getParam<String>('to', ParamType.String),
+              initialQuery: params.getParam<String>('query', ParamType.String),
+            );
           },
         ),
       ].map((r) => r.toRoute(appStateNotifier)).toList(),
@@ -547,129 +565,26 @@ class _MTaxiLoadingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final logoSize =
-        (MediaQuery.sizeOf(context).width * 0.32).clamp(96.0, 132.0);
-
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF12051B),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment(0.0, -0.38),
-                radius: 0.82,
-                colors: [
-                  Color(0x5531D8C6),
-                  Color(0x22271334),
-                  Color(0xFF12051B),
-                ],
-                stops: [0.0, 0.44, 1.0],
+      backgroundColor: MTaxiDesign.page(context),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const MTaxiBrand(compact: true),
+            const SizedBox(height: 8),
+            Text(
+              FFLocalizations.of(context).getVariableText(
+                ruText: 'Подготавливаем поездку',
+                kkText: 'Сапарды дайындап жатырмыз',
               ),
+              style: TextStyle(color: colors.onSurfaceVariant),
             ),
-          ),
-          Positioned(
-            left: -88,
-            top: -64,
-            child: _SoftGlow(size: 210, color: Color(0x335B2C83)),
-          ),
-          Positioned(
-            right: -74,
-            bottom: -58,
-            child: _SoftGlow(size: 220, color: Color(0x3328D8C6)),
-          ),
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: logoSize,
-                  height: logoSize,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1B0B25),
-                    borderRadius: BorderRadius.circular(34),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.10),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF28D8C6).withValues(alpha: 0.24),
-                        blurRadius: 44,
-                        spreadRadius: 2,
-                      ),
-                    ],
-                  ),
-                  child: Image.asset(
-                    'assets/images/app_launcher_icon.png',
-                    fit: BoxFit.contain,
-                  ),
-                ),
-                const SizedBox(height: 22),
-                const Text(
-                  'MTaxi',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 32,
-                    height: 1.0,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Подготавливаем поездку',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.66),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0,
-                  ),
-                ),
-                const SizedBox(height: 26),
-                const SizedBox(
-                  width: 156,
-                  child: LinearProgressIndicator(
-                    minHeight: 4,
-                    color: Color(0xFF28D8C6),
-                    backgroundColor: Color(0x3328D8C6),
-                    borderRadius: BorderRadius.all(Radius.circular(999)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SoftGlow extends StatelessWidget {
-  const _SoftGlow({
-    required this.size,
-    required this.color,
-  });
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color,
-        boxShadow: [
-          BoxShadow(
-            color: color,
-            blurRadius: 70,
-            spreadRadius: 30,
-          ),
-        ],
+            const SizedBox(height: 16),
+            const SizedBox(width: 132, child: LinearProgressIndicator()),
+          ],
+        ),
       ),
     );
   }

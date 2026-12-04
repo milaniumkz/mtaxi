@@ -18,6 +18,12 @@ function asDate(value) {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+function dateInRange(value, from, to) {
+  if (!from && !to) return true;
+  const date = asDate(value);
+  return !!date && (!from || date >= from) && (!to || date <= to);
+}
+
 function normalizeDigits(value) {
   return normalizeString(value).replace(/\D/g, "");
 }
@@ -35,6 +41,7 @@ module.exports = {
   normalizeString,
   asNumber,
   asDate,
+  dateInRange,
   normalizeDigits,
   normalizePhone,
 };

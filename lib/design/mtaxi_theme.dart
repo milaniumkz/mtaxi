@@ -3,24 +3,51 @@ import 'package:flutter/material.dart';
 
 /// Approved MTaxi light palette. Dark mode keeps semantic, readable surfaces.
 abstract final class MTaxiDesign {
-  static const ink = Color(0xFF1B242B);
-  static const canvas = Color(0xFFFCFCFA);
-  static const gold = Color(0xFFE6BD63);
-  static const teal = Color(0xFF188B83);
-  static const surface = Color(0xFFF0F3EC);
-  static const border = Color(0xFFE8EBE5);
-  static const muted = Color(0xFF5C6862);
-  static const font = 'Noto Sans';
+  static const ink = Color(0xFF153228);
+  static const canvas = Color(0xFFF3F3E9);
+  static const gold = Color(0xFFD5A039);
+  static const teal = Color(0xFF287657);
+  static const surface = Color(0xFFE5EEE2);
+  static const border = Color(0xFFD3DFD2);
+  static const muted = Color(0xFF425B50);
+  static const font = 'Liberation Sans';
+  static const paper = Color(0xFFFFFEF9);
+  static const forest = Color(0xFF104D38);
+  static const night = Color(0xFF14261F);
+  static const nightCard = Color(0xFF20362E);
+  static const nightSelected = Color(0xFF2B493D);
+  static const pale = Color(0xFFBEE4CE);
+
+  static Color page(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? night : canvas;
+  static Color card(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? nightCard : paper;
+  static Color selected(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? nightSelected : surface;
+
+  static Color mapBackground(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF253E34)
+          : const Color(0xFFE4EADF);
+
+  static ColorFilter mapTone(BuildContext context) => ColorFilter.mode(
+        Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF476352)
+            : const Color(0xFFDDE8DB),
+        BlendMode.multiply,
+      );
 
   static ThemeData theme(Brightness brightness) {
     final dark = brightness == Brightness.dark;
     final scheme = ColorScheme.fromSeed(
       seedColor: gold,
       brightness: brightness,
-      primary: gold,
-      onPrimary: ink,
-      secondary: dark ? const Color(0xFF75D1C7) : const Color(0xFF126E68),
-      surface: dark ? const Color(0xFF202A30) : canvas,
+      primary: dark ? pale : forest,
+      onPrimary: dark ? ink : paper,
+      secondary: dark ? const Color(0xFFBEE4CE) : const Color(0xFF104D38),
+      surface: dark ? nightCard : paper,
+      outline: dark ? const Color(0xFF466054) : const Color(0xFFBCCDBF),
+      outlineVariant: dark ? const Color(0xFF365449) : border,
       onSurface: dark ? Colors.white : ink,
       error: dark ? const Color(0xFFFFB4AB) : const Color(0xFF993F32),
     );
@@ -28,14 +55,15 @@ abstract final class MTaxiDesign {
       useMaterial3: false,
       brightness: brightness,
       fontFamily: font,
+      fontFamilyFallback: const ['Noto Sans'],
       colorScheme: scheme,
-      scaffoldBackgroundColor: scheme.surface,
-      disabledColor: dark ? Colors.white38 : const Color(0xFF737B76),
+      scaffoldBackgroundColor: dark ? night : canvas,
+      disabledColor: dark ? Colors.white38 : const Color(0xFF617068),
       visualDensity: VisualDensity.standard,
     );
     final outline = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide.none,
+      borderRadius: BorderRadius.circular(9),
+      borderSide: BorderSide(color: scheme.outlineVariant),
     );
     return base.copyWith(
       textTheme: base.textTheme
@@ -53,7 +81,7 @@ abstract final class MTaxiDesign {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: dark ? const Color(0xFF2C383D) : surface,
+        fillColor: scheme.surface,
         border: outline,
         enabledBorder: outline,
         focusedBorder: outline.copyWith(
@@ -61,17 +89,17 @@ abstract final class MTaxiDesign {
         errorBorder:
             outline.copyWith(borderSide: BorderSide(color: scheme.error)),
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
         labelStyle:
             TextStyle(color: dark ? Colors.white70 : muted, fontSize: 14),
       ),
       filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
-        backgroundColor: gold,
-        foregroundColor: ink,
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
         minimumSize: const Size(48, 52),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
         textStyle: const TextStyle(
             fontFamily: font, fontWeight: FontWeight.w700, fontSize: 14),
       )),
@@ -81,7 +109,7 @@ abstract final class MTaxiDesign {
               minimumSize: const Size(48, 48),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15)))),
+                  borderRadius: BorderRadius.circular(9)))),
       textButtonTheme: TextButtonThemeData(
           style: TextButton.styleFrom(
         foregroundColor: scheme.onSurface,
@@ -94,8 +122,11 @@ abstract final class MTaxiDesign {
               (states) => states.contains(WidgetState.selected) ? teal : null)),
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: teal),
       snackBarTheme: const SnackBarThemeData(
-        contentTextStyle: TextStyle(
-            fontFamily: font, fontSize: 14, color: Colors.white),
+        backgroundColor: ink,
+        actionTextColor: gold,
+        disabledActionTextColor: Colors.white70,
+        contentTextStyle:
+            TextStyle(fontFamily: font, fontSize: 14, color: Colors.white),
       ),
       dividerTheme: DividerThemeData(color: dark ? Colors.white12 : border),
       bottomSheetTheme: BottomSheetThemeData(
@@ -107,15 +138,26 @@ abstract final class MTaxiDesign {
 }
 
 class MTaxiBrand extends StatelessWidget {
-  const MTaxiBrand({super.key});
+  const MTaxiBrand({super.key, this.compact = false});
+  final bool compact;
   @override
-  Widget build(BuildContext context) => Row(children: [
-        Image.asset('assets/design/logo.png',
-            width: 48, height: 48, semanticLabel: 'MTaxi'),
-        const SizedBox(width: 12),
-        const Text('MTaxi',
-            style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700)),
-      ]);
+  Widget build(BuildContext context) {
+    if (compact) {
+      return const Text('MTaxi',
+          style: TextStyle(
+              fontFamily: MTaxiDesign.font,
+              fontSize: 23,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -1.2));
+    }
+    return Row(children: [
+      Image.asset('assets/design/logo.png',
+          width: 48, height: 48, semanticLabel: 'MTaxi'),
+      const SizedBox(width: 12),
+      const Text('MTaxi',
+          style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700)),
+    ]);
+  }
 }
 
 class MTaxiCard extends StatelessWidget {
@@ -131,12 +173,9 @@ class MTaxiCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: padding,
         decoration: BoxDecoration(
-          color: color ??
-              (Theme.of(context).brightness == Brightness.dark
-                  ? const Color(0xFF202A30)
-                  : Colors.white),
+          color: color ?? MTaxiDesign.card(context),
           border: Border.all(color: Theme.of(context).dividerColor),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(10),
         ),
         child: child,
       );

@@ -44,18 +44,32 @@ class _WalletPageState extends State<WalletPage> {
     _wasActive = active;
   }
 
+  Widget _balanceTile(String title, dynamic amount) => MTaxiCard(
+        color: MTaxiDesign.nightSelected,
+        padding: const EdgeInsets.all(9),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title,
+              style: const TextStyle(color: MTaxiDesign.paper, fontSize: 12)),
+          const SizedBox(height: 4),
+          Text(
+              amount is num
+                  ? formatAppCurrency(amount.toDouble())
+                  : tr('Недоступен', 'Қолжетімсіз'),
+              style: const TextStyle(
+                  color: MTaxiDesign.gold,
+                  fontSize: 23,
+                  fontWeight: FontWeight.w700)),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-            actions: [
-              IconButton(
-                  tooltip: tr('Обновить баланс', 'Теңгерімді жаңарту'),
-                  onPressed: _refresh,
-                  icon: const Icon(Icons.refresh)),
-            ],
-            title: Text(widget.driver
-                ? tr('Счёт водителя', 'Жүргізуші шоты')
-                : tr('Кошелёк', 'Әмиян'))),
+        appBar: AppBar(actions: [
+          IconButton(
+              tooltip: tr('Обновить баланс', 'Теңгерімді жаңарту'),
+              onPressed: _refresh,
+              icon: const Icon(Icons.refresh)),
+        ], title: const MTaxiBrand(compact: true)),
         body: FutureBuilder<Map<String, dynamic>>(
           future: _request,
           builder: (context, snapshot) {
@@ -82,54 +96,72 @@ class _WalletPageState extends State<WalletPage> {
                   await _request;
                 },
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
                   children: [
-                    MTaxiCard(
-                        color: MTaxiDesign.ink,
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(tr('Денежный баланс', 'Ақша теңгерімі'),
-                                  style:
-                                      const TextStyle(color: Colors.white70)),
-                              const SizedBox(height: 12),
-                              Text(
-                                  user['balance'] is num
-                                      ? formatAppCurrency(
-                                          (user['balance'] as num).toDouble())
-                                      : tr('Недоступен', 'Қолжетімсіз'),
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 36,
-                                      fontWeight: FontWeight.w700)),
-                              const SizedBox(height: 22),
-                              SizedBox(
-                                  width: double.infinity,
-                                  child: FilledButton.icon(
-                                    onPressed: () async {
-                                      if (widget.driver) {
-                                        await showModalBottomSheet<void>(
-                                            context: context,
-                                            isScrollControlled: true,
-                                            useSafeArea: true,
-                                            builder: (context) => Padding(
-                                                padding: EdgeInsets.only(
-                                                    bottom:
-                                                        MediaQuery.viewInsetsOf(
-                                                                context)
-                                                            .bottom),
-                                                child:
-                                                    const SelectBalanceWidget()));
-                                      } else {
-                                        await showPassengerTopUp(context);
-                                      }
-                                      if (mounted) _refresh();
-                                    },
-                                    icon: const Icon(Icons.add),
-                                    label: Text(tr('Пополнить через Kaspi',
-                                        'Kaspi арқылы толықтыру')),
-                                  )),
-                            ])),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                            colors: [MTaxiDesign.ink, MTaxiDesign.forest]),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(tr('ОПЛАТА И БОНУСЫ', 'ТӨЛЕМ ЖӘНЕ БОНУСТАР'),
+                                style: const TextStyle(
+                                    color: MTaxiDesign.gold,
+                                    fontSize: 10,
+                                    letterSpacing: 1,
+                                    fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 4),
+                            Text(
+                                widget.driver
+                                    ? tr('Счёт водителя', 'Жүргізуші шоты')
+                                    : tr('Кошелёк', 'Әмиян'),
+                                style: const TextStyle(
+                                    color: MTaxiDesign.paper,
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 10),
+                            Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                      child: _balanceTile(
+                                          tr('Денежный баланс',
+                                              'Ақша теңгерімі'),
+                                          user['balance'])),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                      child: _balanceTile(
+                                          tr('Бонусный баланс',
+                                              'Бонус теңгерімі'),
+                                          bonus?['balance'])),
+                                ]),
+                          ]),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton(
+                      onPressed: () async {
+                        if (widget.driver) {
+                          await showModalBottomSheet<void>(
+                              context: context,
+                              isScrollControlled: true,
+                              useSafeArea: true,
+                              builder: (context) => Padding(
+                                  padding: EdgeInsets.only(
+                                      bottom: MediaQuery.viewInsetsOf(context)
+                                          .bottom),
+                                  child: const SelectBalanceWidget()));
+                        } else {
+                          await showPassengerTopUp(context);
+                        }
+                        if (mounted) _refresh();
+                      },
+                      child: Text(tr(
+                          'Пополнить через Kaspi', 'Kaspi арқылы толықтыру')),
+                    ),
                     const SizedBox(height: 16),
                     MTaxiCard(
                         child: Column(
@@ -146,15 +178,7 @@ class _WalletPageState extends State<WalletPage> {
                                         fontWeight: FontWeight.w700,
                                         fontSize: 17)))
                           ]),
-                          const SizedBox(height: 14),
-                          Text(
-                              bonus?['balance'] is num
-                                  ? formatAppCurrency(
-                                      (bonus!['balance'] as num).toDouble())
-                                  : tr('Недоступен', 'Қолжетімсіз'),
-                              style: const TextStyle(
-                                  fontSize: 31, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
                           Text(widget.driver
                               ? tr(
                                   'Только на комиссию сервиса. Вывод недоступен.',

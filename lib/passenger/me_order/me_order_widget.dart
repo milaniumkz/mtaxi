@@ -1,6 +1,8 @@
+import '/trips/payment_summary.dart';
 import '/auth/backend_auth/auth_util.dart';
 import '/backend/backend_calls/backend_calls.dart';
 import '/design/mtaxi_theme.dart';
+import '/design/screen_heading.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/index.dart';
 import 'package:flutter/material.dart';
@@ -25,21 +27,23 @@ class _MeOrderWidgetState extends State<MeOrderWidget> {
     _orders = _load();
   }
 
+  bool get _isDriver =>
+      widget.driver ??
+      (!FFAppState().isPassengerModeForced &&
+          UserModeResolver.canOpenDriverScreens(currentUserDocument));
+
   Future<List<Map<String, dynamic>>> _load() async {
     final response = await makeCloudCall(
         'listMyOrders', {'includeClosed': true, 'limit': 200});
     if (response['success'] != true || response['orders'] is! List)
       throw StateError('History unavailable');
-    final driver = widget.driver ??
-        (!FFAppState().isPassengerModeForced &&
-            UserModeResolver.canOpenDriverScreens(currentUserDocument));
     final uid = currentUserUid.isNotEmpty
         ? currentUserUid
         : currentUserDocument?.reference.id;
     return (response['orders'] as List)
         .whereType<Map>()
         .where((order) =>
-            uid == null || order[driver ? 'driverId' : 'passengerId'] == uid)
+            uid == null || order[_isDriver ? 'driverId' : 'passengerId'] == uid)
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
   }
@@ -144,10 +148,7 @@ class _MeOrderWidgetState extends State<MeOrderWidget> {
                         ],
                         if (order['paymentMode'] != null) ...[
                           const Divider(height: 28),
-                          Text(order['paymentMode'] == 'wallet'
-                              ? tr('Оплата со счёта приложения',
-                                  'Қосымша шотынан төлеу')
-                              : tr('Оплата наличными', 'Қолма-қол төлеу'))
+                          Text(passengerPaymentSummary(order, tr))
                         ],
                         if (order['passengerBonusUsed'] is num &&
                             (order['passengerBonusUsed'] as num) > 0)
@@ -166,8 +167,18 @@ class _MeOrderWidgetState extends State<MeOrderWidget> {
               )));
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(tr('История поездок', 'Сапарлар тарихы'))),
-        body: Column(children: [
+        appBar: AppBar(title: const MTaxiBrand(compact: true)),
+        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+            child: MTaxiScreenHeading(
+              icon: Icons.history,
+              section: tr('ПРОФИЛЬ И ПОМОЩЬ', 'ПРОФИЛЬ ЖӘНЕ КӨМЕК'),
+              title: _isDriver
+                  ? tr('История водителя', 'Жүргізуші тарихы')
+                  : tr('История поездок', 'Сапарлар тарихы'),
+            ),
+          ),
           SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
@@ -177,7 +188,7 @@ class _MeOrderWidgetState extends State<MeOrderWidget> {
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
                           selected: _filter == i,
-                          selectedColor: MTaxiDesign.gold,
+                          selectedColor: MTaxiDesign.selected(context),
                           label: Text([
                             tr('Все', 'Барлығы'),
                             tr('Завершённые', 'Аяқталған'),
@@ -220,10 +231,10 @@ class _MeOrderWidgetState extends State<MeOrderWidget> {
                           await _orders;
                         },
                         child: ListView.separated(
-                            padding: const EdgeInsets.all(22),
+                            padding: const EdgeInsets.fromLTRB(14, 3, 14, 16),
                             itemCount: orders.length,
                             separatorBuilder: (_, __) =>
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 6),
                             itemBuilder: (context, i) {
                               final order = orders[i];
                               return Semantics(
@@ -232,30 +243,63 @@ class _MeOrderWidgetState extends State<MeOrderWidget> {
                                       borderRadius: BorderRadius.circular(20),
                                       onTap: () => _details(order),
                                       child: MTaxiCard(
-                                          child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                            Text(_date(order),
-                                                style: const TextStyle(
-                                                    fontSize: 12)),
-                                            const SizedBox(height: 16),
-                                            _route(order),
-                                            const SizedBox(height: 18),
-                                            Wrap(
-                                                spacing: 16,
-                                                runSpacing: 8,
-                                                crossAxisAlignment:
-                                                    WrapCrossAlignment.center,
-                                                children: [
-                                                  Text(_fare(order),
-                                                      style: const TextStyle(
-                                                          fontSize: 22,
-                                                          fontWeight:
-                                                              FontWeight.w700)),
-                                                  _badge(order)
-                                                ]),
-                                          ]))));
+                                        padding: const EdgeInsets.all(9),
+                                        child: Row(children: [
+                                          DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  MTaxiDesign.selected(context),
+                                              borderRadius:
+                                                  BorderRadius.circular(7),
+                                            ),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(8),
+                                              child: Icon(
+                                                  order['type'] == 'delivery'
+                                                      ? Icons
+                                                          .inventory_2_outlined
+                                                      : Icons
+                                                          .receipt_long_outlined,
+                                                  size: 18,
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .primary),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                              child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                Text(
+                                                    '${switch (order['type']) {
+                                                      'delivery' => tr(
+                                                          'Доставка',
+                                                          'Жеткізу'),
+                                                      'intercity' => tr(
+                                                          'Межгород',
+                                                          'Қалааралық'),
+                                                      _ => tr('Такси', 'Такси')
+                                                    }} · ${_label(_status(order))}',
+                                                    style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w700)),
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                    '${_address(order['ot'])} → ${_address(order['kuda'])}'),
+                                                Text(
+                                                    '${_date(order)} · ${_fare(order)}',
+                                                    style: TextStyle(
+                                                        fontSize: 12,
+                                                        color: Theme.of(context)
+                                                            .colorScheme
+                                                            .onSurfaceVariant)),
+                                              ])),
+                                          const Icon(Icons.chevron_right,
+                                              size: 18),
+                                        ]),
+                                      )));
                             }));
                   })),
         ]),

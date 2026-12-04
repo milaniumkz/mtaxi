@@ -87,9 +87,12 @@ Future<List<OrderRecord>> loadAvailableDriverOrdersFromBackend({
     'radiusKm': radiusKm,
     'limit': limit,
   });
-  if (response['success'] != true) return const [];
+  if (response['success'] != true) {
+    throw StateError(
+        response['error']?.toString() ?? 'Не удалось загрузить заказы');
+  }
   final rawOrders = response['orders'];
-  if (rawOrders is! List) return const [];
+  if (rawOrders is! List) throw StateError('Некорректный ответ списка заказов');
   return rawOrders
       .whereType<Map>()
       .map((item) => orderRecordFromBackendJson(
@@ -98,25 +101,47 @@ Future<List<OrderRecord>> loadAvailableDriverOrdersFromBackend({
       .toList();
 }
 
-Future<OrderRecord?> loadOrderDetailsFromBackend(String orderDocPath) async {
+class OrderDetailsUnavailable implements Exception {
+  const OrderDetailsUnavailable();
+}
+
+Future<OrderRecord?> loadOrderDetailsFromBackend(
+  String orderDocPath, {
+  bool reportUnavailable = false,
+}) async {
   final path = orderDocPath.trim();
   if (path.isEmpty) return null;
   final response = await makeCloudCall('getOrderDetails', {
     'orderDocPath': path,
   });
-  if (response['success'] != true) return null;
+  if (response['success'] != true) {
+    if (reportUnavailable &&
+        const {'ORDER_NOT_FOUND', 'ORDER_FORBIDDEN'}.contains(response['code'])) {
+      throw const OrderDetailsUnavailable();
+    }
+    return null;
+  }
   final rawOrder = response['order'];
   if (rawOrder is! Map) return null;
   return orderRecordFromBackendJson(Map<String, dynamic>.from(rawOrder));
 }
 
-Stream<OrderRecord> orderDetailsStreamFromBackend(String orderDocPath) async* {
+Stream<OrderRecord> orderDetailsStreamFromBackend(
+  String orderDocPath, {
+  bool reportUnavailable = false,
+}) async* {
   while (true) {
     try {
-      final order = await loadOrderDetailsFromBackend(orderDocPath);
+      final order = await loadOrderDetailsFromBackend(
+        orderDocPath,
+        reportUnavailable: reportUnavailable,
+      );
       if (order != null) {
         yield order;
       }
+    } on OrderDetailsUnavailable catch (error, stack) {
+      yield* Stream<OrderRecord>.error(error, stack);
+      return;
     } catch (_) {}
     await Future<void>.delayed(const Duration(seconds: 2));
   }
@@ -132,8 +157,8 @@ Stream<List<OrderRecord>> availableDriverOrdersStreamFromBackend({
         driverLocation: driverLocation?.call(),
         radiusKm: radiusKm,
       );
-    } catch (_) {
-      yield const [];
+    } catch (error, stack) {
+      yield* Stream<List<OrderRecord>>.error(error, stack);
     }
     await Future<void>.delayed(const Duration(seconds: 2));
   }

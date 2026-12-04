@@ -24,13 +24,22 @@ function parseJsonObject(raw, fallback = {}) {
 async function sendSmsCode({ phone, code, env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const provider = smsProviderName(env);
   const message = renderTemplate(
-    env.MTAXI_SMS_MESSAGE_TEMPLATE || "MTaxi code: {{code}}",
+    env.MTAXI_SMS_MESSAGE_TEMPLATE || (provider === "whatsapp" ? "Код входа MTaxi: {{code}}" : "MTaxi code: {{code}}"),
     { phone, code },
   );
 
   if (provider === "local" || provider === "console" || provider === "dev") {
     console.log(`MTaxi SMS ${phone}: ${code}`);
     return { ok: true, provider: "local", providerMessageId: null };
+  }
+
+  if (provider === "whatsapp") {
+    try {
+      const providerMessageId = await require("./whatsapp").sendCode(phone, message);
+      return { ok: true, provider, providerMessageId };
+    } catch (_) {
+      return { ok: false, provider, error: "WhatsApp could not send the login code" };
+    }
   }
 
   if (provider !== "http" && provider !== "vapi") {
@@ -87,6 +96,7 @@ async function sendSmsCode({ phone, code, env = process.env, fetchImpl = globalT
           : env.MTAXI_SMS_HTTP_METHOD || "POST",
       ).toUpperCase(),
       headers,
+      signal: AbortSignal.timeout(8000),
       body,
     });
     const responseText = await response.text().catch(() => "");

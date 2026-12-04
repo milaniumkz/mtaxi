@@ -9,6 +9,10 @@ const { spawnSync } = require("child_process");
 process.env.MTAXI_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "mtaxi-backend-test-"));
 process.env.MTAXI_UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "mtaxi-upload-test-"));
 process.env.MTAXI_ACCESS_LOGS = "false";
+// index.js loads dotenv: never inherit a developer's real payment provider in
+// these isolated JSON-store tests, even when npm runs from server/.
+process.env.NODE_ENV = "test";
+process.env.MTAXI_PAYMENT_PROVIDER = "local";
 
 const {
   passwordLogin,
@@ -42,7 +46,7 @@ const {
   requestIdMiddleware,
   securityHeadersMiddleware,
   trustProxyForEnv,
-  uploadStaticOptionsForEnv,
+  privateUploadStaticOptions,
 } = require("../src/http_config");
 const {
   isInsecurePublicBaseUrl,
@@ -383,7 +387,10 @@ test("Firebase Admin is used only as FCM push transport", () => {
         "admin.storage",
         "getStorage",
       ]) {
-        if (source.includes(forbidden)) {
+        // Match an identifier, not a prefix: crypto.getAuthTag is AES-GCM,
+        // whereas getAuth is the forbidden Firebase Auth entrypoint.
+        const marker = new RegExp("\\b" + forbidden.replace(/\./g, "\\.") + "\\b");
+        if (marker.test(source)) {
           offenders.push(`${relative}: ${forbidden}`);
         }
       }
@@ -686,7 +693,9 @@ test("postgres store serializes snapshot writes with advisory transaction lock",
   assert.match(pgStore, /await client\.query\("COMMIT"\)/);
   assert.match(pgStore, /await client\.query\("ROLLBACK"\)/);
   assert.match(pgStore, /async function writeStoreAsync\(store\) \{\s+return withPgTransaction/s);
-  assert.match(pgStore, /async function withStoreAsync\(mutator\) \{\s+return withPgTransaction/s);
+  // Financial/full snapshots remain exclusive; shared user scopes are verified
+  // against real concurrent transactions in postgres_scoped_store.test.js.
+  assert.match(pgStore, /scope\?\.userLockId \? withUserTransaction : withPgTransaction/);
 });
 
 test("store health reports selected local JSON store", async () => {
@@ -752,7 +761,7 @@ test("http config supports production CORS allow-list", async () => {
         else resolve(allowed);
       });
     }),
-    /CORS origin is not allowed/,
+    { message: "CORS origin is not allowed", status: 403 },
   );
 });
 
@@ -779,28 +788,17 @@ test("http config supports proxy trust and baseline security headers", () => {
   assert.equal(headers.next, true);
 
   const uploadHeaders = {};
-  const uploadOptions = uploadStaticOptionsForEnv({ MTAXI_UPLOAD_CACHE_MAX_AGE_SEC: "120" });
+  const uploadOptions = privateUploadStaticOptions();
   uploadOptions.setHeaders({
     setHeader(name, value) {
       uploadHeaders[name] = value;
     },
   });
   assert.equal(uploadOptions.fallthrough, false);
-  assert.equal(uploadOptions.maxAge, "120s");
-  assert.equal(uploadOptions.immutable, true);
+  assert.equal(uploadOptions.cacheControl, false);
   assert.equal(uploadHeaders["X-Content-Type-Options"], "nosniff");
   assert.equal(uploadHeaders["Cross-Origin-Resource-Policy"], "cross-origin");
-  assert.equal(uploadHeaders["Cache-Control"], "public, max-age=120, immutable");
-
-  const noCacheOptions = uploadStaticOptionsForEnv({ MTAXI_UPLOAD_CACHE_MAX_AGE_SEC: "0" });
-  const noCacheHeaders = {};
-  noCacheOptions.setHeaders({
-    setHeader(name, value) {
-      noCacheHeaders[name] = value;
-    },
-  });
-  assert.equal(noCacheOptions.immutable, false);
-  assert.equal(noCacheHeaders["Cache-Control"], "no-store");
+  assert.equal(uploadHeaders["Cache-Control"], "private, no-store");
 });
 
 test("http config adds request ids and access logs without request body", () => {
@@ -847,7 +845,9 @@ test("http config adds request ids and access logs without request body", () => 
 });
 
 test("production preflight validates required server env without database probe", async () => {
-  assert.equal(validNodeVersion("20.0.0"), true);
+  assert.equal(validNodeVersion("20.0.0"), false);
+  assert.equal(validNodeVersion("22.11.0"), false);
+  assert.equal(validNodeVersion("22.12.0"), true);
   assert.equal(validNodeVersion("24.10.0"), true);
   assert.equal(validNodeVersion("18.20.0"), false);
   assert.equal(validNodeVersion("bad"), false);
@@ -1406,7 +1406,7 @@ test("server scripts load dotenv for copied .env files", () => {
   const migrateSource = fs.readFileSync(path.join(__dirname, "../scripts/migrate_json_to_postgres.js"), "utf8");
 
   assert.ok(pkg.dependencies.dotenv);
-  assert.equal(pkg.engines.node, ">=20");
+  assert.equal(pkg.engines.node, ">=22.12.0");
   assert.match(pkg.scripts["db:apply-schema"], /scripts\/apply_schema\.js/);
   assert.equal(pkg.scripts.smoke, "node scripts/smoke_backend.js");
   assert.match(indexSource, /^require\("dotenv"\)\.config\(\);/);
@@ -1969,7 +1969,7 @@ test("deployment checklist documents production backend cutover", () => {
   assert.match(checklist, /docs\/vps_required_inputs\.md/);
   assert.match(checklist, /docs\/vps_inputs\.template\.env/);
   assert.match(checklist, /check_vps_inputs\.sh/);
-  assert.match(checklist, /Node\.js 20 .* `npm` нужны/);
+  assert.match(checklist, /Node\.js 22\.12 .* `npm` нужны/);
   assert.match(migrationPlan, /docs\/backend_deployment_checklist\.md/);
   assert.match(migrationPlan, /docs\/backend_migration_small_steps\.md/);
   assert.match(migrationPlan, /docs\/backend_transfer_steps\.md/);
@@ -2023,7 +2023,7 @@ test("deployment checklist documents production backend cutover", () => {
   assert.match(vpsRequiredInputs, /HANDOFF_STATUS\.md/);
   assert.match(vpsRequiredInputs, /HANDOFF_QUICK_COMMANDS\.md/);
   assert.match(vpsRequiredInputs, /короткого copy-paste сценария/);
-  assert.match(vpsRequiredInputs, /Node\.js 20\+ и `npm`/);
+  assert.match(vpsRequiredInputs, /Node\.js 22\.12\+ и `npm`/);
   assert.match(vpsRequiredInputs, /chmod \+x verify_vps_handoff\.sh/);
   assert.match(vpsRequiredInputs, /shasum -a 256 -c mtaxi-source-\*\.tar\.gz\.sha256/);
   assert.match(vpsRequiredInputs, /\.\/verify_vps_handoff\.sh \./);
@@ -2370,7 +2370,7 @@ test("deployment checklist documents production backend cutover", () => {
   assert.match(vpsPrereqScript, /systemctl list-unit-files/);
   assert.match(vpsPrereqScript, /command -v node/);
   assert.match(vpsPrereqScript, /command -v npm/);
-  assert.match(vpsPrereqScript, /major >= 20/);
+  assert.match(vpsPrereqScript, /Node\.js 22\.12 or newer is required/);
   assert.match(vpsPrereqScript, /MTAXI_MIN_FREE_DISK_GB:-10/);
   assert.match(vpsPrereqScript, /ports 80\/443 already have listeners/);
   assert.doesNotMatch(vpsPrereqScript, /systemctl enable/);
@@ -5001,7 +5001,7 @@ test("adminSavePolitika saves politica content through backend alias", async () 
   assert.equal(readStore().auditLogs.at(-1).action, "adminUpdateContentDocument");
 });
 
-test("uploadFile stores authenticated media and returns public url", async () => {
+test("uploadFile stores media with persistent ownership metadata", async () => {
   const login = await passwordLogin({
     phone: "7052597368",
     password: "123456",
@@ -5045,8 +5045,31 @@ test("uploadFile stores authenticated media and returns public url", async () =>
   assert.equal(result.success, true);
   assert.match(result.url, /^http:\/\/localhost:8080\/uploads\/.+\.jpg$/);
   const files = fs.readdirSync(process.env.MTAXI_UPLOAD_DIR);
-  assert.equal(files.length, 1);
-  assert.deepEqual(fs.readFileSync(path.join(process.env.MTAXI_UPLOAD_DIR, files[0])), jpegBytes);
+  const media = files.filter(name => !name.endsWith('.owner.json'));
+  assert.equal(media.length, 1);
+  assert.deepEqual(fs.readFileSync(path.join(process.env.MTAXI_UPLOAD_DIR, media[0])), jpegBytes);
+  const metadata = JSON.parse(fs.readFileSync(path.join(process.env.MTAXI_UPLOAD_DIR, media[0]+'.owner.json')));
+  assert.equal(metadata.ownerId, login.user.id);
+  const index = require("../src/index");
+  const runtime = index.startServer({ port: 0, scheduler: null });
+  try {
+    await once(runtime.server, "listening");
+    const url = `http://127.0.0.1:${runtime.server.address().port}/${result.path}`;
+    const owner = await fetch(url, {
+      headers: { Authorization: `Bearer ${login.token}` },
+    });
+    assert.equal(owner.status, 200);
+    assert.equal(owner.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Buffer.from(await owner.arrayBuffer()), jpegBytes);
+
+    const anonymous = await fetch(url);
+    assert.equal(anonymous.status, 401);
+    assert.equal(anonymous.headers.get("cache-control"), "private, no-store");
+  } finally {
+    index.stopServer(runtime, "TEST");
+    await once(runtime.server, "close");
+  }
+
 });
 
 test("publicBaseUrl uses configured URL or first forwarded proxy values", () => {
@@ -5663,6 +5686,7 @@ test("updateUserPreferences switches approved driver mode and rejects passenger 
     coords: {
       latitude: 49.948,
       longitude: 82.617,
+      accuracy: 10,
     },
   }, { user: driver });
   assert.equal(updated.success, true);
@@ -5829,6 +5853,39 @@ test("adminListUsers returns public users with search", async () => {
   assert.equal(result.users[0].userDocPath, "users/u_passenger_7052597368");
 });
 
+test("admin moderation filters complete pending applications before the user list limit", async () => {
+  const before = readStore();
+  const admin = before.users.find((user) => user.id === "u_admin_70000000000");
+  const draft = {
+    id: "test-draft-application",
+    displayName: "000 Draft",
+    driverRegistrationStatus: "pending_review",
+    registrationDraft: true,
+    profileCompleted: true,
+  };
+  const pending = {
+    ...draft,
+    id: "test-pending-application",
+    displayName: "ZZZ Pending",
+    registrationDraft: false,
+  };
+  try {
+    withStore((store) => {
+      store.users.push(draft, pending);
+    });
+    const general = await adminListUsersAsync({ limit: 1 }, { user: admin });
+    assert.notEqual(general.users[0].id, pending.id);
+
+    const moderated = await adminListUsersAsync(
+      { limit: 1, pendingDriverReview: true },
+      { user: admin },
+    );
+    assert.equal(moderated.users[0].id, pending.id);
+  } finally {
+    writeStore(before);
+  }
+});
+
 test("adminListAuditLogs is admin-only, searchable and newest first", async () => {
   const admin = readStore().users.find((user) => user.id === "u_admin_70000000000");
   const passenger = readStore().users.find((user) => user.id === "u_passenger_7052597368");
@@ -5840,7 +5897,7 @@ test("adminListAuditLogs is admin-only, searchable and newest first", async () =
     userDocPath: "users/u_passenger_7052597368",
     fields: { firstName: "Аудит" },
   }, { user: admin });
-  await adminTopUpDriverBalanceAsync({
+  await adminTopUpDriverBalanceAsync({ reason: "Тестовая корректировка",
     userDocPath: "users/u_driver_7086362153",
     targetBalance: 10500,
   }, { user: admin });
@@ -5876,7 +5933,7 @@ test("admin driver status, block, unblock and balance actions work", async () =>
   assert.equal(unblocked.success, true);
   assert.equal(unblocked.user.blocked, false);
 
-  const balance = await adminTopUpDriverBalanceAsync({ userDocPath: driverPath, targetBalance: 4500 }, { user: admin });
+  const balance = await adminTopUpDriverBalanceAsync({ reason: "Тестовая корректировка", userDocPath: driverPath, targetBalance: 4500 }, { user: admin });
   assert.equal(balance.success, true);
   assert.equal(balance.balance, 4500);
   assert.equal(readStore().auditLogs.length, 4);
@@ -6501,7 +6558,7 @@ test("runMaintenanceTasks expires stale orders and flushes push queue", async ()
   }, { user: admin });
   assert.equal(result.success, true);
   assert.equal(result.expiredOrders.expiredCount, 1);
-  assert.equal(result.push.numSent, 1);
+  assert.equal(result.push.numSent, 0); // Expired orders must not produce new-order alerts.
   assert.equal(readStore().orders.find((item) => item.id === orderId).status, 7);
   assert.equal(readStore().users.find((user) => user.id === passenger.id).hasActivePassengerOrder, false);
 });
@@ -6597,7 +6654,9 @@ test("admin broadcast queues local push notifications and lists history", async 
   assert.equal(history.notifications[0].notification_title, "Проверка");
   assert.equal(history.notifications[0].target_role, "driver");
   assert.equal(history.notifications[0].target_audience, "iOS");
-  assert.equal(history.notifications[0].num_sent, 1);
+  assert.equal(history.notifications[0].num_sent, 0);
+  assert.equal(history.notifications[0].num_queued, 1);
+  assert.equal(history.notifications[0].status, 'started');
   assert.equal(history.notifications[0].num_chat_messages, 1);
   assert.equal(readStore().chatMessages.length, 1);
 });

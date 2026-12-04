@@ -56,6 +56,7 @@ class _AdminSupportChatsWidgetState extends State<AdminSupportChatsWidget> {
   }
 
   DocumentReference? _getUserRef(ChatsRecord chat) {
+    if (chat.snapshotData['guest_login_support'] == true) return null;
     final adminPath = _currentAdminPath;
     if (chat.userA != null && chat.userA?.path != adminPath) {
       return chat.userA;

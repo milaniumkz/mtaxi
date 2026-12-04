@@ -1,6 +1,10 @@
+import '/trips/driver_order_navigation.dart';
 import '/design/bottom_navigation.dart';
+import '/backend/push_notifications/driver_order_notifications.dart';
+import '/trips/driver_background_location.dart';
 import '/trips/wallet_page.dart';
 import '/design/mtaxi_theme.dart';
+import '/design/screen_heading.dart';
 import 'dart:async';
 
 import 'package:provider/provider.dart';
@@ -44,6 +48,15 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   WidgetsFlutterBinding.ensureInitialized();
   await initFirebase();
   await persistPendingPushMessage(message);
+  try {
+    await showNearbyDriverOrder(Map<String, dynamic>.from(message.data));
+  } catch (_) {}
+}
+
+@pragma('vm:entry-point')
+void overlayMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const DriverOrderOverlayApp());
 }
 
 void main() async {
@@ -51,8 +64,12 @@ void main() async {
   GoRouter.optionURLReflectsImperativeAPIs = true;
   usePathUrlStrategy();
 
-  await initFirebase();
-  if (!kIsWeb) {
+  try {
+    await initFirebase();
+  } catch (_) {
+    debugPrint('Push initialization unavailable; continuing without push.');
+  }
+  if (!kIsWeb && firebasePushInitialized) {
     FirebaseMessaging.onBackgroundMessage(
       firebaseMessagingBackgroundHandler,
     );
@@ -439,6 +456,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   Future<void> _handleAuthenticatedUserDoc(UsersRecord? user) async {
     if (user == null) {
+      unawaited(DriverBackgroundLocation.sync(null));
       _isSigningOutBlockedUser = false;
       _isSigningOutWebOnlyUser = false;
       _bootstrappedSessionUid = null;
@@ -453,6 +471,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       return;
     }
 
+    unawaited(DriverBackgroundLocation.sync(
+        Map<String, dynamic>.from(user.snapshotData)));
+    if (user.snapshotData['isDriver'] == true &&
+        user.snapshotData['statusDriver'] == 'approved' &&
+        user.snapshotData['blocked'] != true) {
+      unawaited(registerDriverOverlayCapability());
+      unawaited(consumePendingDriverOverlayAction());
+    }
     final authUid = currentUserUid.trim();
     if (authUid.isNotEmpty) {
       _ensureSessionBootstrap(authUid);
@@ -778,39 +804,30 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 kkText: 'Геолокацияға рұқсат беру',
               );
 
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
+      backgroundColor: MTaxiDesign.page(context),
+      appBar: AppBar(title: const MTaxiBrand(compact: true)),
       body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    Icons.location_off_outlined,
-                    size: 72,
-                    color: FlutterFlowTheme.of(context).error,
+                  MTaxiScreenHeading(
+                    icon: Icons.location_on_outlined,
+                    section: l10n.getVariableText(ruText: 'ПОДКЛЮЧЕНИЕ', kkText: 'ҚОСЫЛУ'),
+                    title: title,
+                    description: message,
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: FlutterFlowTheme.of(context).headlineSmall.override(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: FlutterFlowTheme.of(context).bodyMedium,
-                  ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
                   if (_isCheckingLocationRequirement)
-                    const CircularProgressIndicator()
+                    const Center(child: CircularProgressIndicator())
                   else ...[
                     SizedBox(
                       width: double.infinity,
@@ -821,10 +838,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                         text: primaryLabel,
                         options: FFButtonOptions(
                           height: 48,
-                          color: FlutterFlowTheme.of(context).primary,
+                          color: scheme.primary,
                           textStyle:
                               FlutterFlowTheme.of(context).titleSmall.override(
-                                    color: Colors.white,
+                                    color: scheme.onPrimary,
                                     fontWeight: FontWeight.w600,
                                   ),
                           borderRadius: BorderRadius.circular(12),
@@ -920,6 +937,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(consumePendingDriverOverlayAction());
       unawaited(_loadRuntimeSettings(forceRefresh: true));
       _updateLastActive();
       _startActiveTimer();
@@ -1324,7 +1342,20 @@ class _NavBarPageState extends State<NavBarPage> {
           _tabsDriverMode = isDriverMode;
         }
         if (!tabs.containsKey(_currentPageName)) {
-          _currentPageName = tabs.keys.first;
+          final aliases = isDriverMode
+              ? const {
+                  'HomePage': 'driverOrders',
+                  'wallet': 'driverWallet',
+                  'history': 'driverHistory',
+                  'profile': 'driverProfile'
+                }
+              : const {
+                  'driverOrders': 'HomePage',
+                  'driverWallet': 'wallet',
+                  'driverHistory': 'history',
+                  'driverProfile': 'profile'
+                };
+          _currentPageName = aliases[_currentPageName] ?? tabs.keys.first;
           _currentPage = null;
         }
 
@@ -1624,12 +1655,7 @@ class _NavBarPageState extends State<NavBarPage> {
       if (orderRef != null &&
           FFAppState().shouldPreferOptimisticDriverOrder(orderRef)) {
         if (!mounted) return;
-        GoRouter.of(context).goNamed(
-          HomeDriverOrderWidget.routeName,
-          queryParameters: {
-            'orderDocPath': orderRef.path,
-          },
-        );
+        openDriverOrderOnce(context, orderRef.path);
         return;
       }
       if (orderRef == null) {
@@ -1637,12 +1663,7 @@ class _NavBarPageState extends State<NavBarPage> {
           orderRef = getEffectiveDriverLegacyOrderRef();
           if (orderRef != null) {
             if (!mounted) return;
-            GoRouter.of(context).goNamed(
-              HomeDriverOrderWidget.routeName,
-              queryParameters: {
-                'orderDocPath': orderRef.path,
-              },
-            );
+            openDriverOrderOnce(context, orderRef.path);
             return;
           }
         }
@@ -1679,20 +1700,14 @@ class _NavBarPageState extends State<NavBarPage> {
         if (order == null) {
           final recoveredOrderRef =
               await recoverActiveDriverOrderRefFromServer();
-          if (recoveredOrderRef != null &&
-              recoveredOrderRef.path != orderRef.path) {
+          if (recoveredOrderRef != null) {
             FFAppState().syncLegacyOrderRefs(
               passengerOrderRef: getEffectivePassengerLegacyOrderRef(),
               driverOrderRef: recoveredOrderRef,
             );
             FFAppState().update(() {});
             if (!mounted) return;
-            GoRouter.of(context).goNamed(
-              HomeDriverOrderWidget.routeName,
-              queryParameters: {
-                'orderDocPath': recoveredOrderRef.path,
-              },
-            );
+            openDriverOrderOnce(context, recoveredOrderRef.path);
             return;
           }
           FFAppState().markDriverOrderClosedLocally(orderRef);
@@ -1749,12 +1764,7 @@ class _NavBarPageState extends State<NavBarPage> {
         }
 
         if (!mounted) return;
-        GoRouter.of(context).goNamed(
-          HomeDriverOrderWidget.routeName,
-          queryParameters: {
-            'orderDocPath': order.reference.path,
-          },
-        );
+        openDriverOrderOnce(context, order.reference.path);
       } catch (_) {
         final recoveredOrderRef = await recoverActiveDriverOrderRefFromServer();
         if (FFAppState().shouldIgnoreDriverOrderRef(recoveredOrderRef)) {
@@ -1777,12 +1787,7 @@ class _NavBarPageState extends State<NavBarPage> {
             driverOrderRef: recoveredOrderRef,
           );
           FFAppState().update(() {});
-          GoRouter.of(context).goNamed(
-            HomeDriverOrderWidget.routeName,
-            queryParameters: {
-              'orderDocPath': recoveredOrderRef.path,
-            },
-          );
+          openDriverOrderOnce(context, recoveredOrderRef.path);
         }
       }
     } finally {

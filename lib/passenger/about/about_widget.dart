@@ -1,138 +1,106 @@
+import '/design/mtaxi_theme.dart';
+import '/design/screen_heading.dart';
 import '/backend/app_content/app_content.dart';
-import '/flutter_flow/flutter_flow_theme.dart';
-import '/flutter_flow/flutter_flow_util.dart';
+import '/flutter_flow/internationalization.dart';
+import '/passenger/politika/politika_widget.dart';
 import 'package:flutter/material.dart';
 
-import 'about_model.dart';
 export 'about_model.dart';
-
-const _mtaxiOrange = Color(0xFFE6BD63);
-const _mtaxiText = Color(0xFF1B242B);
 
 class AboutWidget extends StatefulWidget {
   const AboutWidget({super.key});
-
   static String routeName = 'about';
   static String routePath = '/about';
-
   @override
   State<AboutWidget> createState() => _AboutWidgetState();
 }
 
 class _AboutWidgetState extends State<AboutWidget> {
-  late AboutModel _model;
+  late final Future<Map<String, dynamic>> _operatorNote =
+      getBackendContentDocument('about');
 
-  final scaffoldKey = GlobalKey<ScaffoldState>();
+  String tr(String ru, String kk) =>
+      FFLocalizations.of(context).getVariableText(ruText: ru, kkText: kk);
 
-  @override
-  void initState() {
-    super.initState();
-    _model = createModel(context, () => AboutModel());
-
-    WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _model.dispose();
-
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = isDark ? const Color(0xFF1B2528) : const Color(0xFFFCFCFA);
-    final appBarBg = isDark ? const Color(0xFF13191D) : const Color(0xFFE6BD63);
-    final textColor = isDark ? Colors.white : Colors.white;
-    return GestureDetector(
-      onTap: () {
-        FocusScope.of(context).unfocus();
-        FocusManager.instance.primaryFocus?.unfocus();
-      },
-      child: Scaffold(
-        key: scaffoldKey,
-        backgroundColor: pageBg,
-        appBar: AppBar(
-          backgroundColor: appBarBg,
-          iconTheme: IconThemeData(color: textColor),
-          automaticallyImplyLeading: true,
-          title: Text(
-            'О приложении',
-            style: FlutterFlowTheme.of(context).headlineMedium.override(
-                  font: TextStyle(
-                    fontFamily: 'Noto Sans',
-                    fontWeight:
-                        FlutterFlowTheme.of(context).headlineMedium.fontWeight,
-                    fontStyle:
-                        FlutterFlowTheme.of(context).headlineMedium.fontStyle,
-                  ),
-                  color: textColor,
-                  fontSize: 22.0,
-                  letterSpacing: 0.0,
-                  fontWeight:
-                      FlutterFlowTheme.of(context).headlineMedium.fontWeight,
-                  fontStyle:
-                      FlutterFlowTheme.of(context).headlineMedium.fontStyle,
-                ),
-          ),
-          actions: [],
-          centerTitle: true,
-          elevation: 0.0,
+  Widget section(String title, String body) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: MTaxiCard(
+          padding: const EdgeInsets.all(12),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 5),
+            Text(body),
+          ]),
         ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const MTaxiBrand(compact: true)),
         body: SafeArea(
-          top: true,
-          child: FutureBuilder<Map<String, dynamic>>(
-            future: getBackendContentDocument('about'),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) {
-                return _loadingIndicator(context);
-              }
-              final text = (snapshot.data?['title'] ?? '').toString().trim();
-              return _aboutBody(
-                context,
-                text.isEmpty ? 'Информация пока не добавлена' : text,
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _loadingIndicator(BuildContext context) {
-    return Center(
-      child: SizedBox(
-        width: 50.0,
-        height: 50.0,
-        child: CircularProgressIndicator(
-          valueColor: AlwaysStoppedAnimation<Color>(
-            _mtaxiOrange,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _aboutBody(BuildContext context, String text) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? const Color(0xFFCBD3D8) : _mtaxiText;
-    return SingleChildScrollView(
-      primary: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 12, 10, 24),
-        child: Text(
-          text,
-          style: FlutterFlowTheme.of(context).bodyMedium.override(
-                font: TextStyle(
-                  fontFamily: 'Noto Sans',
-                ),
-                color: textColor,
-                lineHeight: 1.45,
-                letterSpacing: 0.0,
+          child: ListView(padding: const EdgeInsets.all(14), children: [
+            MTaxiScreenHeading(
+              icon: Icons.info_outline,
+              section: tr('ПРОФИЛЬ И ПОМОЩЬ', 'ПРОФИЛЬ ЖӘНЕ КӨМЕК'),
+              title: tr('О приложении', 'Қолданба туралы'),
+              description: tr(
+                'Поездки и доставка в вашем посёлке. Вы согласуете цену до начала поездки.',
+                'Ауылыңыздағы сапарлар мен жеткізу. Сапар басталғанға дейін бағаны келісесіз.',
               ),
+            ),
+            const SizedBox(height: 12),
+            section(
+              tr('Укажите маршрут и свою цену',
+                  'Бағыт пен өз бағаңызды көрсетіңіз'),
+              tr('Выберите такси или доставку, заполните «Откуда» и «Куда». Минимальная цена местного заказа — 500 ₸. Перед отправкой проверьте сумму и способ оплаты.',
+                  'Такси немесе жеткізуді таңдап, «Қайдан» және «Қайда» өрістерін толтырыңыз. Жергілікті тапсырыстың ең төменгі бағасы — 500 ₸. Жіберер алдында сома мен төлем тәсілін тексеріңіз.'),
+            ),
+            section(
+              tr('Сравните предложения водителей',
+                  'Жүргізушілердің ұсыныстарын салыстырыңыз'),
+              tr('Водитель может принять вашу цену или предложить свою. Предложение действует 30 секунд: проверьте цену, данные водителя и расчётное время подачи, затем примите или отклоните его.',
+                  'Жүргізуші сіздің бағаңызды қабылдай алады немесе өз бағасын ұсынады. Ұсыныс 30 секунд жарамды: бағаны, жүргізуші туралы мәліметтерді және болжалды келу уақытын тексеріп, қабылдаңыз не бас тартыңыз.'),
+            ),
+            section(
+              tr('Следите за подачей и поездкой',
+                  'Көліктің келуін және сапарды бақылаңыз'),
+              tr('После назначения водителя маршрут и движение показываются на карте. Время подачи зависит от дороги, связи и точности геолокации. При спорном статусе или оплате обратитесь в поддержку.',
+                  'Жүргізуші тағайындалғаннан кейін бағыт пен қозғалыс картада көрсетіледі. Келу уақыты жолға, байланысқа және геолокация дәлдігіне байланысты. Мәртебе не төлем бойынша дау болса, қолдау қызметіне жүгініңіз.'),
+            ),
+            section(
+              tr('Деньги и бонусы — отдельно',
+                  'Ақша мен бонустар бөлек есептеледі'),
+              tr('Пассажир может оплатить поездку доступным денежным балансом и бонусами. Бонусами можно покрыть часть или всю стоимость в пределах доступного остатка. Бонусы водителя расходуются только на комиссию и не выводятся. Актуальные начисления и условия смотрите в кошельке.',
+                  'Жолаушы сапарды қолжетімді ақшалай теңгеріммен және бонустармен төлей алады. Қолжетімді қалдық шегінде құнның бір бөлігін не толық құнын бонустармен жабуға болады. Жүргізушінің бонустары тек комиссияға жұмсалады және шығарылмайды. Өзекті есептеулер мен шарттарды әмияннан қараңыз.'),
+            ),
+            section(
+              tr('Как проходит пополнение Kaspi',
+                  'Kaspi арқылы толықтыру тәртібі'),
+              tr('Укажите номер и сумму пополнения. Оператор выставит счёт и после проверки оплаты подтвердит зачисление. Созданная заявка ещё не означает оплату. MTaxi не запрашивает банковские пароли и коды.',
+                  'Толықтыру нөмірі мен сомасын көрсетіңіз. Оператор шот ұсынып, төлемді тексергеннен кейін ақшаның түсуін растайды. Өтінім жасау төлем жасалды дегенді білдірмейді. MTaxi банк құпиясөздері мен кодтарын сұрамайды.'),
+            ),
+            FutureBuilder<Map<String, dynamic>>(
+              future: _operatorNote,
+              builder: (context, snapshot) {
+                final text = (snapshot.data?['title'] ?? '').toString().trim();
+                if (text.isEmpty) return const SizedBox.shrink();
+                return section(tr('От оператора', 'Оператордан'), text);
+              },
+            ),
+            OutlinedButton(
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const PolitikaWidget(),
+              )),
+              child: Text(tr('Документы и контакты оператора',
+                  'Құжаттар мен оператордың байланыс деректері')),
+            ),
+            const SizedBox(height: 12),
+            Text(tr(
+                'В профиле доступны поддержка и настройки. Удаление аккаунта — в настройках профиля.',
+                'Профильде қолдау қызметі мен баптаулар бар. Есептік жазбаны профиль баптауларында жоюға болады.')),
+          ]),
         ),
-      ),
-    );
-  }
+      );
 }

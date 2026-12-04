@@ -13,6 +13,7 @@ const { createDriverWithdrawalAsync, createDriverTopUpPaymentAsync,
   getDriverTopUpPaymentStatusAsync, confirmDriverTopUpPaymentAsync,
   adminListPaymentsAsync, adminMarkKaspiInvoiceSentAsync, failDriverTopUpPaymentAsync } = require('../src/payments');
 const { getSessionBootstrapAsync } = require('../src/session');
+const { updateUserPreferencesAsync } = require('../src/users');
 const { updateRuntimeSettingsAsync } = require('../src/settings');
 test.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
@@ -26,11 +27,15 @@ test('approved driver receives one welcome reward, earns daily reward and cannot
   await withStoreAsync(async store => {
     const user = store.users.find(user => user.id === driver.id);
     user.statusDriver = 'pending';
-    user.balance = 0;
+    user.balance = 100;
   });
   const data = { userDocPath: `users/${driver.id}` };
   assert.equal((await approveDriverAsync(data, adminAuth)).user.bonusBalance, 1000);
   assert.equal((await approveDriverAsync(data, adminAuth)).user.bonusBalance, 1000);
+  assert.equal((await updateUserPreferencesAsync({ targetRoleState: 'DRIVER_ONLINE' }, driverAuth)).success, true);
+  const approvals = (await readStoreAsync()).notifications.filter(n => n.type === 'DRIVER_APPROVED');
+  assert.equal(approvals.length, 1);
+  assert.deepEqual(approvals[0].targetUserIds, [driver.id]);
   for (let index = 0; index < 10; index++) {
     const id = `bonus-order-${index}`;
     await withStoreAsync(async store => {
@@ -43,9 +48,9 @@ test('approved driver receives one welcome reward, earns daily reward and cannot
   assert.equal(session.driverBonus.completedOrders, 10);
   assert.equal(session.driverBonus.awarded, true);
   assert.equal(session.driverBonus.balance, 1500);
-  assert.equal(session.user.balance, 0);
+  assert.equal(session.user.balance, 100);
   assert.equal((await advanceDriverOrderStatusAsync({ orderId: 'bonus-order-9', nextStatus: 5 }, driverAuth)).success, false);
-  const withdrawal = await createDriverWithdrawalAsync({ amount: 100, cardNumber: '4400123456789012' }, driverAuth);
+  const withdrawal = await createDriverWithdrawalAsync({ amount: 101, cardNumber: '4400123456789012' }, driverAuth);
   assert.equal(withdrawal.code, 'BALANCE_NOT_ENOUGH');
   assert.equal((await updateRuntimeSettingsAsync({ fields: { driverBonusEnabled: false } }, driverAuth)).code, 'ADMIN_REQUIRED');
   assert.equal((await updateRuntimeSettingsAsync({ fields: { driverBonusEnabled: false } }, adminAuth)).success, true);
@@ -63,7 +68,7 @@ test('approved driver receives one welcome reward, earns daily reward and cannot
     assert.equal(result.success, true);
     const after = await getSessionBootstrapAsync({}, driverAuth);
     assert.equal(after.driverBonus.balance, 1500);
-    assert.equal(after.user.balance, 0);
+    assert.equal(after.user.balance, 100);
   }
 });
 
@@ -117,4 +122,26 @@ test('Kaspi request notifies admin and credits cash only once after manual confi
   const declined = await createDriverTopUpPaymentAsync({ ...data, idempotencyKey: 'decline-test' }, auth);
   await failDriverTopUpPaymentAsync({ paymentId: declined.paymentId }, adminAuth);
   assert.equal((await confirmDriverTopUpPaymentAsync({ paymentId: declined.paymentId }, adminAuth)).code, 'PAYMENT_FAILED');
+});
+
+test('thirty approvals and legacy sessions leave pending state without enabling online mode', async () => {
+  const snapshot=await readStoreAsync();
+  const admin=snapshot.users.find(u=>u.role==='admin');
+  for(let i=0;i<30;i++) {
+    const mode=i%2?'passenger':'driver';
+    const user={id:`approval-mode-${i}`,phone:`+700001${String(i).padStart(5,'0')}`,isDriver:true,statusDriver:'pending',roleState:'DRIVER_PENDING',activeMode:mode,preferredClientMode:mode,driverOnLine:true,balance:0};
+    await withStoreAsync(s=>{s.users.push(user);});
+    const request={userDocPath:`users/${user.id}`};
+    const approved=await approveDriverAsync(request,{user:admin});
+    assert.equal(approved.success,true);
+    assert.equal(approved.user.roleState,mode==='passenger'?'PASSENGER':'DRIVER_OFFLINE');
+    assert.equal(approved.user.driverOnLine,false);
+    await approveDriverAsync(request,{user:admin});
+    assert.equal((await readStoreAsync()).notifications.filter(n=>n.type==='DRIVER_APPROVED'&&n.targetUserIds.includes(user.id)).length,1);
+    await withStoreAsync(s=>{s.users.find(u=>u.id===user.id).roleState='DRIVER_PENDING';});
+    const session=await getSessionBootstrapAsync({},{user});
+    assert.equal(session.roleState,mode==='passenger'?'PASSENGER':'DRIVER_OFFLINE');
+    assert.equal(session.user.driverOnLine,false);
+    assert.equal(session.user.bonusBalance,1000);
+  }
 });

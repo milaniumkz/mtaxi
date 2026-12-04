@@ -1,3 +1,6 @@
+import '/design/confirmation_dialog.dart';
+import '/design/screen_heading.dart';
+import '/design/mtaxi_theme.dart';
 import '/auth/backend_auth/auth_util.dart';
 import '/backend/app_city_tariffs/app_city_tariffs.dart';
 import '/backend/backend_user_adapter.dart';
@@ -14,8 +17,8 @@ export 'settings_model.dart';
 
 const _mtaxiText = Color(0xFF1B242B);
 const _mtaxiMuted = Color(0xFF5C6862);
-const _mtaxiMint = Color(0xFF126E68);
-const _mtaxiOrange = Color(0xFFE6BD63);
+const _mtaxiMint = Color(0xFF104D38);
+const _mtaxiOrange = Color(0xFFD5A039);
 
 class SettingsWidget extends StatefulWidget {
   const SettingsWidget({super.key});
@@ -100,7 +103,8 @@ class _SettingsWidgetState extends State<SettingsWidget> {
     } else {
       _isPersistingCitySelection = false;
     }
-    if (!saved || !sheetContext.mounted) {
+    if (!saved || !sheetContext.mounted ||
+        ModalRoute.of(sheetContext)?.isCurrent == false) {
       return;
     }
     Navigator.pop(sheetContext);
@@ -120,48 +124,107 @@ class _SettingsWidgetState extends State<SettingsWidget> {
     );
   }
 
+  Future<void> _openCityPicker(String selectedCity) async {
+    final cities = await _loadCityTitles();
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+    var query = '';
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (routeContext) => StatefulBuilder(
+        builder: (context, updatePicker) {
+          final l10n = FFLocalizations.of(context);
+          final matches = cities.where(
+            (city) => city.isNotEmpty && city.toLowerCase().contains(query),
+          );
+          return Scaffold(
+            appBar: AppBar(title: const MTaxiBrand(compact: true)),
+            body: SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(14),
+                children: [
+                  MTaxiScreenHeading(
+                    icon: Icons.location_on_outlined,
+                    section: l10n.getVariableText(
+                      ruText: 'ПРОФИЛЬ И ПОМОЩЬ',
+                      kkText: 'ПРОФИЛЬ ЖӘНЕ КӨМЕК',
+                    ),
+                    title: l10n.getVariableText(
+                      ruText: 'Населённый пункт',
+                      kkText: 'Елді мекен',
+                    ),
+                    description: l10n.getVariableText(
+                      ruText: 'Выберите из доступного списка.',
+                      kkText: 'Қолжетімді тізімнен таңдаңыз.',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (cities.isNotEmpty)
+                    TextField(
+                      onChanged: (text) => updatePicker(
+                        () => query = text.trim().toLowerCase(),
+                      ),
+                      decoration: InputDecoration(
+                        labelText: l10n.getVariableText(
+                          ruText: 'Поиск',
+                          kkText: 'Іздеу',
+                        ),
+                        prefixIcon: const Icon(Icons.search),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  if (matches.isEmpty)
+                    Text(l10n.getVariableText(
+                      ruText: 'Населённые пункты не найдены',
+                      kkText: 'Елді мекендер табылмады',
+                    )),
+                  for (final city in matches)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: MTaxiCard(
+                        padding: EdgeInsets.zero,
+                        color: city == selectedCity
+                            ? MTaxiDesign.selected(context)
+                            : null,
+                        child: ListTile(
+                          dense: true,
+                          selected: city == selectedCity,
+                          title: Text(city),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _selectCity(city, routeContext),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    ));
+  }
+
   Future<void> _deleteAccount() async {
-    final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(
-              FFLocalizations.of(context).getVariableText(
-                ruText: 'Удалить аккаунт?',
-                kkText: 'Есептік жазбаны жою керек пе?',
-              ),
-            ),
-            content: Text(
-              FFLocalizations.of(context).getVariableText(
-                ruText:
-                    'Аккаунт будет удален. Если вход был давно, приложение попросит войти заново перед удалением.',
-                kkText:
-                    'Есептік жазба жойылады. Егер кіру бұрын жасалса, жою алдында қайта кіру қажет болады.',
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text(
-                  FFLocalizations.of(context).getVariableText(
-                    ruText: 'Отмена',
-                    kkText: 'Бас тарту',
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(
-                  FFLocalizations.of(context).getVariableText(
-                    ruText: 'Удалить',
-                    kkText: 'Жою',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-    if (!confirmed) {
+    final l10n = FFLocalizations.of(context);
+    final confirmed = await showMTaxiConfirmation(
+      context,
+      icon: Icons.delete_outline,
+      section: l10n.getVariableText(
+        ruText: 'ПРОФИЛЬ И ПОМОЩЬ',
+        kkText: 'ПРОФИЛЬ ЖӘНЕ КӨМЕК',
+      ),
+      title: l10n.getVariableText(
+        ruText: 'Удалить аккаунт?',
+        kkText: 'Есептік жазбаны жою керек пе?',
+      ),
+      description: l10n.getVariableText(
+        ruText:
+            'Аккаунт будет удалён. Если вход был давно, приложение попросит войти заново.',
+        kkText:
+            'Есептік жазба жойылады. Соңғы кіргеніңізге көп уақыт өтсе, қайта кіру қажет болады.',
+      ),
+      action: l10n.getVariableText(ruText: 'Удалить', kkText: 'Жою'),
+      destructive: true,
+    );
+    if (!mounted || !confirmed) {
       return;
     }
 
@@ -213,11 +276,11 @@ class _SettingsWidgetState extends State<SettingsWidget> {
         ? FFAppState().CityCountry.trim()
         : valueOrDefault(currentUserDocument?.city, '').trim();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = isDark ? const Color(0xFF1B2528) : const Color(0xFFFCFCFA);
+    final pageBg = isDark ? const Color(0xFF14261F) : const Color(0xFFF3F3E9);
     final darkSurface =
-        isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
+        isDark ? const Color(0xFF20362E) : const Color(0xFFFFFFFF);
     final textColor = isDark ? Colors.white : _mtaxiText;
-    final mutedColor = isDark ? const Color(0xFF9EA8B0) : _mtaxiMuted;
+    final mutedColor = isDark ? const Color(0xFFB5CBBF) : _mtaxiMuted;
 
     return GestureDetector(
       onTap: () {
@@ -231,30 +294,8 @@ class _SettingsWidgetState extends State<SettingsWidget> {
           backgroundColor: darkSurface,
           iconTheme: IconThemeData(color: textColor),
           automaticallyImplyLeading: true,
-          title: Text(
-            FFLocalizations.of(context).getVariableText(
-              ruText: 'Настройки',
-              kkText: 'Параметрлер',
-            ),
-            style: FlutterFlowTheme.of(context).headlineMedium.override(
-                  font: TextStyle(
-                    fontFamily: 'Noto Sans',
-                    fontWeight:
-                        FlutterFlowTheme.of(context).headlineMedium.fontWeight,
-                    fontStyle:
-                        FlutterFlowTheme.of(context).headlineMedium.fontStyle,
-                  ),
-                  color: textColor,
-                  fontSize: 22.0,
-                  letterSpacing: 0.0,
-                  fontWeight:
-                      FlutterFlowTheme.of(context).headlineMedium.fontWeight,
-                  fontStyle:
-                      FlutterFlowTheme.of(context).headlineMedium.fontStyle,
-                ),
-          ),
-          actions: [],
-          centerTitle: true,
+          title: const MTaxiBrand(compact: true),
+          centerTitle: false,
           elevation: 0.0,
         ),
         body: SafeArea(
@@ -262,7 +303,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
           child: SingleChildScrollView(
             primary: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(32, 22, 22, 24),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
               child: Container(
                 width: double.infinity,
                 padding: EdgeInsets.zero,
@@ -273,6 +314,15 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                   mainAxisSize: MainAxisSize.max,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    MTaxiScreenHeading(
+                      icon: Icons.settings_outlined,
+                      section: FFLocalizations.of(context).getVariableText(
+                        ruText: 'ПРОФИЛЬ И ПОМОЩЬ', kkText: 'ПРОФИЛЬ ЖӘНЕ КӨМЕК'),
+                      title: FFLocalizations.of(context).getVariableText(
+                        ruText: 'Настройки', kkText: 'Параметрлер'),
+                    ),
+                    const SizedBox(height: 8),
+
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
                           0.0, 0.0, 0.0, 8.0),
@@ -426,12 +476,12 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                             ),
                           );
                         },
-                        child: Row(
+                        child: MTaxiCard(padding: EdgeInsets.zero, child: Row(
                           mainAxisSize: MainAxisSize.max,
                           children: [
                             Padding(
                               padding: const EdgeInsetsDirectional.fromSTEB(
-                                  0, 17, 34, 17),
+                                  10, 12, 12, 12),
                               child: Icon(
                                 Icons.palette_outlined,
                                 color: mutedColor,
@@ -450,7 +500,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                               ),
                             ),
                           ],
-                        ),
+                        )),
                       ),
                     ),
                     Padding(
@@ -560,12 +610,12 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                             ),
                           );
                         },
-                        child: Row(
+                        child: MTaxiCard(padding: EdgeInsets.zero, child: Row(
                           mainAxisSize: MainAxisSize.max,
                           children: [
                             Padding(
                               padding: const EdgeInsetsDirectional.fromSTEB(
-                                  0, 17, 34, 17),
+                                  10, 12, 12, 12),
                               child: Icon(
                                 Icons.language,
                                 color: mutedColor,
@@ -584,7 +634,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                               ),
                             ),
                           ],
-                        ),
+                        )),
                       ),
                     ),
                     Padding(
@@ -595,95 +645,13 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                         focusColor: Colors.transparent,
                         hoverColor: Colors.transparent,
                         highlightColor: Colors.transparent,
-                        onTap: () async {
-                          final cities = await _loadCityTitles();
-                          if (!mounted) return;
-                          await showModalBottomSheet(
-                            context: context,
-                            backgroundColor: darkSurface,
-                            builder: (context) => SafeArea(
-                              child: cities.isEmpty
-                                  ? Padding(
-                                      padding: const EdgeInsets.all(16.0),
-                                      child: Text(
-                                        FFLocalizations.of(context)
-                                            .getVariableText(
-                                          ruText: 'Список поселков пуст',
-                                          kkText: 'Елді мекендер тізімі бос',
-                                        ),
-                                        style: FlutterFlowTheme.of(context)
-                                            .bodyMedium,
-                                      ),
-                                    )
-                                  : ListView.builder(
-                                      shrinkWrap: true,
-                                      itemCount: cities.length,
-                                      itemBuilder: (context, index) {
-                                        final city = cities[index];
-                                        if (city.isEmpty) {
-                                          return const SizedBox.shrink();
-                                        }
-                                        final selected = effectiveCity == city;
-                                        return ListTile(
-                                          leading: Icon(
-                                            selected
-                                                ? Icons.radio_button_checked
-                                                : Icons.radio_button_off,
-                                            color: selected
-                                                ? FlutterFlowTheme.of(context)
-                                                    .primary
-                                                : FlutterFlowTheme.of(context)
-                                                    .secondaryText,
-                                          ),
-                                          title: Text(
-                                            city,
-                                            style: FlutterFlowTheme.of(context)
-                                                .bodyMedium
-                                                .override(
-                                                  font: TextStyle(
-                                                    fontFamily: 'Noto Sans',
-                                                    fontWeight:
-                                                        FlutterFlowTheme.of(
-                                                                context)
-                                                            .bodyMedium
-                                                            .fontWeight,
-                                                    fontStyle:
-                                                        FlutterFlowTheme.of(
-                                                                context)
-                                                            .bodyMedium
-                                                            .fontStyle,
-                                                  ),
-                                                  color: FlutterFlowTheme.of(
-                                                          context)
-                                                      .primaryText,
-                                                  fontWeight:
-                                                      FlutterFlowTheme.of(
-                                                              context)
-                                                          .bodyMedium
-                                                          .fontWeight,
-                                                  fontStyle:
-                                                      FlutterFlowTheme.of(
-                                                              context)
-                                                          .bodyMedium
-                                                          .fontStyle,
-                                                ),
-                                          ),
-                                          onTap: _isPersistingCitySelection
-                                              ? null
-                                              : () =>
-                                                  _selectCity(city, context),
-                                        );
-                                      },
-                                    ),
-                            ),
-                          );
-                        },
-                        child: Row(
+                        onTap: () => _openCityPicker(effectiveCity),
+                        child: MTaxiCard(padding: EdgeInsets.zero, child: Row(
                           mainAxisSize: MainAxisSize.max,
                           children: [
                             Padding(
                               padding: const EdgeInsetsDirectional.fromSTEB(
-                                  0, 17, 34, 17),
+                                  10, 12, 12, 12),
                               child: Icon(
                                 Icons.location_on_outlined,
                                 color: mutedColor,
@@ -696,7 +664,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                                 children: [
                                   Text(
                                     FFLocalizations.of(context).getVariableText(
-                                      ruText: 'Поселок',
+                                      ruText: 'Населённый пункт',
                                       kkText: 'Елді мекен',
                                     ),
                                     style: FlutterFlowTheme.of(context)
@@ -727,7 +695,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                               color: mutedColor,
                             ),
                           ],
-                        ),
+                        )),
                       ),
                     ),
                     Padding(
@@ -738,7 +706,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                         children: [
                           Padding(
                             padding: const EdgeInsetsDirectional.fromSTEB(
-                                0, 17, 34, 17),
+                                10, 12, 12, 12),
                             child: Icon(
                               Icons.volume_up_outlined,
                               color: mutedColor,
@@ -788,7 +756,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           children: [
                             Padding(
                               padding: const EdgeInsetsDirectional.fromSTEB(
-                                  0, 17, 34, 17),
+                                  10, 12, 12, 12),
                               child: Icon(
                                 Icons.delete_outline,
                                 color: mutedColor,

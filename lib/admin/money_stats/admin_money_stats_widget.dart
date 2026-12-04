@@ -1,3 +1,4 @@
+import '/admin/admin_period.dart';
 import 'ledger_presentation.dart';
 import '/auth/backend_auth/auth_util.dart';
 import '/backend/backend_calls/backend_calls.dart';
@@ -8,12 +9,21 @@ import '/admin/admin_utils.dart';
 import '/index.dart';
 import 'package:flutter/material.dart';
 
-const _mtaxiPageBg = Color(0xFFF4F7F8);
+const _mtaxiPageBg = Color(0xFFF1F4EC);
 const _mtaxiSurface = Color(0xFFFFFFFF);
-const _mtaxiMint = Color(0xFF126E68);
+const _mtaxiMint = Color(0xFF104D38);
 
 class AdminMoneyStatsWidget extends StatefulWidget {
-  const AdminMoneyStatsWidget({super.key});
+  const AdminMoneyStatsWidget({
+    super.key,
+    this.from,
+    this.to,
+    this.cashOnly = false,
+  });
+
+  final String? from;
+  final String? to;
+  final bool cashOnly;
 
   static String routeName = 'adminMoneyStats';
   static String routePath = '/admin/moneyStats';
@@ -23,9 +33,24 @@ class AdminMoneyStatsWidget extends StatefulWidget {
 }
 
 class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
-  DateTime _fromDate = DateTime.now().subtract(const Duration(days: 7));
-  DateTime _toDate = DateTime.now();
-  String _period = '7d';
+  late AdminPeriod _period = _initialPeriod();
+  late Future<_MoneyStats> _stats = _loadBackendStats();
+  late bool _cashOnly = widget.cashOnly;
+
+  AdminPeriod _initialPeriod() {
+    final from = DateTime.tryParse(widget.from ?? '');
+    final to = DateTime.tryParse(widget.to ?? '');
+    if (from == null || to == null || from.isAfter(to)) {
+      return AdminPeriod.days(7, 'Неделя');
+    }
+    final start = from.toUtc().add(const Duration(hours: 5));
+    final end = to.toUtc().add(const Duration(hours: 5));
+    return AdminPeriod(
+      DateTime(start.year, start.month, start.day),
+      DateTime(end.year, end.month, end.day),
+      'Свой период',
+    );
+  }
 
   DateTime? _asDate(dynamic value) {
     if (value is DateTime) return value;
@@ -37,34 +62,8 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
     return double.tryParse(value?.toString() ?? '') ?? 0;
   }
 
-  void _setPeriod(String period) {
-    final now = DateTime.now();
-    setState(() {
-      _period = period;
-      _toDate = now;
-      if (period == 'today') {
-        _fromDate = now;
-      } else if (period == '30d') {
-        _fromDate = now.subtract(const Duration(days: 30));
-      } else if (period == 'month') {
-        _fromDate = DateTime(now.year, now.month, 1);
-      } else {
-        _fromDate = now.subtract(const Duration(days: 7));
-      }
-    });
-  }
-
-  Future<_MoneyStats> _loadStats() async {
-    return _loadBackendStats();
-  }
-
   Future<_MoneyStats> _loadBackendStats() async {
-    final from = DateTime(_fromDate.year, _fromDate.month, _fromDate.day);
-    final to = DateTime(_toDate.year, _toDate.month, _toDate.day, 23, 59, 59);
-    final response = await makeCloudCall('getMoneyStats', {
-      'from': from.toIso8601String(),
-      'to': to.toIso8601String(),
-    });
+    final response = await makeCloudCall('getMoneyStats', _period.query);
     if (response['success'] != true) {
       throw Exception(response['error']?.toString() ?? 'Не удалось загрузить');
     }
@@ -139,6 +138,10 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
       final direction = ledgerDirection(entry);
       operations.add(_MoneyOperation(
         date: date,
+        cashCommission: type == 'order_commission' ||
+                type == 'order_commission_refund'
+            ? _entryCashCommission(entry, amount, type)
+            : null,
         title: _backendOperationTitle(type),
         subtitle: [
           (entry['userId'] ?? '').toString(),
@@ -171,6 +174,9 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
       topups: _asDouble(totals['topUps']),
       pendingTopups: _asDouble(totals['pendingTopUps']),
       failedTopups: _asDouble(totals['failedTopUps']),
+      netCashCommission: _asDouble(totals['netCashCommission']),
+      cashCommissionCharged: _asDouble(totals['cashCommissionCharged']),
+      cashCommissionRefunded: _asDouble(totals['cashCommissionRefunded']),
       commissionCharged: _asDouble(totals['orderCommissions']),
       commissionRefunded: _asDouble(totals['refunds']),
       withdrawals: _asDouble(totals['withdrawals']),
@@ -185,7 +191,7 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
       withdrawalCount: withdrawalCount,
       pendingWithdrawalCount: pendingWithdrawalCount,
       driversWithBalance: (_asDouble(totals['driversWithBalance'])).toInt(),
-      operations: operations.take(80).toList(),
+      operations: operations,
       topBalances: topBalances.take(10).toList(),
     );
   }
@@ -222,6 +228,21 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
     return type.isEmpty ? 'Операция' : type;
   }
 
+  double _entryCashCommission(Map<String, dynamic> entry, double amount, String type) {
+    final before = entry['balanceBefore'];
+    final after = entry['balanceAfter'];
+    final cash = entry['cashAmount'] != null
+        ? _asDouble(entry['cashAmount'])
+        : entry['bonusAmount'] != null
+            ? amount - _asDouble(entry['bonusAmount'])
+            : before == null || after == null
+                ? 0.0
+                : type == 'order_commission'
+                    ? _asDouble(before) - _asDouble(after)
+                    : _asDouble(after) - _asDouble(before);
+    return cash.clamp(0.0, amount).toDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final isAdmin = isAdminUser(currentUserDocument);
@@ -229,7 +250,7 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
       backgroundColor: _mtaxiPageBg,
       appBar: AppBar(
         foregroundColor: Colors.white,
-        backgroundColor: const Color(0xFF12051B),
+        backgroundColor: const Color(0xFF143A2D),
         elevation: 0,
         automaticallyImplyLeading: false,
         leading: IconButton(
@@ -239,7 +260,7 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
           onPressed: () => context.goNamed(AdminHomeWidget.routeName),
         ),
         title: Text(
-          'Статистика денег',
+          'Финансы',
           style: FlutterFlowTheme.of(context).headlineMedium.override(
                 font: TextStyle(
                     fontFamily: 'Noto Sans', fontWeight: FontWeight.w600),
@@ -258,15 +279,26 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
                 ),
               )
             : FutureBuilder<_MoneyStats>(
-                future: _loadStats(),
+                future: _stats,
                 builder: (context, snapshot) {
                   final stats = snapshot.data;
                   return ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      _buildPeriodControls(context),
+                      AdminPeriodPicker(
+                        period: _period,
+                        onChanged: (period) => setState(() {
+                          _period = period;
+                          _stats = _loadBackendStats();
+                        }),
+                      ),
                       const SizedBox(height: 12),
-                      if (!snapshot.hasData)
+                      if (snapshot.hasError)
+                        TextButton(
+                          onPressed: () => setState(() => _stats = _loadBackendStats()),
+                          child: const Text('Не удалось загрузить. Повторить'),
+                        )
+                      else if (snapshot.connectionState == ConnectionState.waiting)
                         const Center(child: CircularProgressIndicator())
                       else ...[
                         _buildSummary(context, stats!),
@@ -282,86 +314,6 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
                 },
               ),
       ),
-    );
-  }
-
-  Widget _buildPeriodControls(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: _panelDecoration(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _periodButton('today', 'Сегодня'),
-              _periodButton('7d', '7 дней'),
-              _periodButton('30d', '30 дней'),
-              _periodButton('month', 'Месяц'),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(child: _dateField(context, 'С', _fromDate, true)),
-              const SizedBox(width: 8),
-              Expanded(child: _dateField(context, 'По', _toDate, false)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _periodButton(String value, String label) {
-    final selected = _period == value;
-    return ChoiceChip(
-      selected: selected,
-      label: Text(label),
-      onSelected: (_) => _setPeriod(value),
-      selectedColor: FlutterFlowTheme.of(context).primary,
-      labelStyle: TextStyle(color: selected ? const Color(0xFF1B242B) : null),
-    );
-  }
-
-  Widget _dateField(
-    BuildContext context,
-    String label,
-    DateTime value,
-    bool from,
-  ) {
-    return TextField(
-      readOnly: true,
-      controller: TextEditingController(
-        text: dateTimeFormat(
-          'd.MM.yyyy',
-          value,
-          locale: FFLocalizations.of(context).languageCode,
-        ),
-      ),
-      decoration: InputDecoration(
-        labelText: label,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-      onTap: () async {
-        final picked = await showDatePicker(
-          context: context,
-          initialDate: value,
-          firstDate: DateTime(2020),
-          lastDate: DateTime.now().add(const Duration(days: 1)),
-        );
-        if (picked == null) return;
-        setState(() {
-          _period = 'custom';
-          if (from) {
-            _fromDate = picked;
-          } else {
-            _toDate = picked;
-          }
-        });
-      },
     );
   }
 
@@ -420,13 +372,12 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
         ),
         _statCard(
           context,
-          'Чистое списание',
-          formatAppCurrency(stats.commissionCharged +
-              stats.withdrawals -
-              stats.commissionRefunded),
-          'Комиссия и выводы минус возвраты',
+          'Чистая денежная комиссия',
+          formatAppCurrency(stats.netCashCommission),
+          'Списано ${formatAppCurrency(stats.cashCommissionCharged)} · возвращено ${formatAppCurrency(stats.cashCommissionRefunded)}',
           Icons.account_balance_wallet,
           Colors.purple,
+          onTap: () => setState(() => _cashOnly = !_cashOnly),
         ),
         _statCard(
           context,
@@ -514,7 +465,7 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
           Text(
             'Текущие балансы водителей',
             style: FlutterFlowTheme.of(context).bodyLarge.override(
-                color: const Color(0xFF1B242B), fontWeight: FontWeight.w700),
+                color: const Color(0xFF153228), fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Text('Всего на балансах: ${formatAppCurrency(stats.driverBalances)}'),
@@ -546,6 +497,9 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
   }
 
   Widget _buildOperations(BuildContext context, _MoneyStats stats) {
+    final operations = _cashOnly
+        ? stats.operations.where((entry) => (entry.cashCommission ?? 0) > 0)
+        : stats.operations;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: _panelDecoration(context),
@@ -555,14 +509,14 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
           Text(
             'Последние операции за период',
             style: FlutterFlowTheme.of(context).bodyLarge.override(
-                color: const Color(0xFF1B242B), fontWeight: FontWeight.w700),
+                color: const Color(0xFF153228), fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
-          if (stats.operations.isEmpty)
+          if (operations.isEmpty)
             Text('Операций за выбранный период нет',
                 style: FlutterFlowTheme.of(context).bodyMedium)
           else
-            ...stats.operations.map(
+            ...operations.take(200).map(
               (item) => ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -583,7 +537,7 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
                   '${item.subtitle}\n${item.date == null ? '' : dateTimeFormat('d.MM HH:mm', item.date, locale: FFLocalizations.of(context).languageCode)}',
                 ),
                 trailing: Text(
-                  '${item.direction == 0 ? '' : item.positive ? '+' : '-'}${formatAppCurrency(item.amount)}',
+                  '${item.direction == 0 ? '' : item.positive ? '+' : '-'}${formatAppCurrency(_cashOnly ? item.cashCommission! : item.amount)}',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: item.direction == 0
@@ -606,9 +560,13 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
     String value,
     String subtitle,
     IconData icon,
-    Color color,
-  ) {
-    return Container(
+    Color color, {
+    VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
       width: 170,
       padding: const EdgeInsets.all(12),
       decoration: _panelDecoration(context),
@@ -622,11 +580,12 @@ class _AdminMoneyStatsWidgetState extends State<AdminMoneyStatsWidget> {
           Text(
             value,
             style: FlutterFlowTheme.of(context).titleMedium.override(
-                color: const Color(0xFF1B242B), fontWeight: FontWeight.w700),
+                color: const Color(0xFF153228), fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
           Text(subtitle, style: FlutterFlowTheme.of(context).bodySmall),
         ],
+      ),
       ),
     );
   }
@@ -645,6 +604,9 @@ class _MoneyStats {
     required this.topups,
     required this.pendingTopups,
     required this.failedTopups,
+    required this.netCashCommission,
+    required this.cashCommissionCharged,
+    required this.cashCommissionRefunded,
     required this.commissionCharged,
     required this.commissionRefunded,
     required this.withdrawals,
@@ -666,6 +628,9 @@ class _MoneyStats {
   final double topups;
   final double pendingTopups;
   final double failedTopups;
+  final double netCashCommission;
+  final double cashCommissionCharged;
+  final double cashCommissionRefunded;
   final double commissionCharged;
   final double commissionRefunded;
   final double withdrawals;
@@ -691,6 +656,7 @@ class _MoneyOperation {
     required this.subtitle,
     required this.amount,
     required this.direction,
+    required this.cashCommission,
   });
 
   final DateTime? date;
@@ -698,6 +664,7 @@ class _MoneyOperation {
   final String subtitle;
   final double amount;
   final int direction;
+  final double? cashCommission;
   bool get positive => direction > 0;
 }
 

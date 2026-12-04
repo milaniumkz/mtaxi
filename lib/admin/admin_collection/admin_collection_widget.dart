@@ -1,9 +1,10 @@
+import '/admin/crm/admin_crm_workspace.dart';
+import '/backend/uploads/mtaxi_network_image.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'kaspi_payment_actions.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
@@ -14,21 +15,29 @@ import '/backend/app_settings/app_settings.dart';
 import '/backend/backend_calls/backend_calls.dart';
 import '/index.dart';
 
-const _mtaxiPageBg = Color(0xFF12051B);
+const _mtaxiPageBg = Color(0xFF143A2D);
 const _mtaxiSurface = Color(0xFFFFFFFF);
-const _mtaxiSurface2 = Color(0xFFF6F2F8);
+const _mtaxiSurface2 = Color(0xFFE5EEE2);
 const _mtaxiMint = Color(0xFF28D8C6);
-const _mtaxiAdminBg = Color(0xFFF4F7F8);
-const _mtaxiAdminText = Color(0xFF17111D);
-const _mtaxiAdminBorder = Color(0xFFE8EDF1);
+const _mtaxiAdminBg = Color(0xFFF1F4EC);
+const _mtaxiAdminText = Color(0xFF153228);
+const _mtaxiAdminBorder = Color(0xFFD3DFD2);
 
 class AdminCollectionWidget extends StatefulWidget {
   const AdminCollectionWidget({
     super.key,
     required this.collectionName,
+    this.initialUserRole,
+    this.initialFrom,
+    this.initialTo,
+    this.initialQuery,
   });
 
   final String collectionName;
+  final String? initialUserRole;
+  final String? initialFrom;
+  final String? initialTo;
+  final String? initialQuery;
 
   static String routeName = 'adminCollection';
   static String routePath = '/admin/collection';
@@ -236,7 +245,7 @@ class _AdminImageWithFallbackState extends State<_AdminImageWithFallback> {
     if (widget.urls.isEmpty) {
       return widget.errorChild;
     }
-    return Image.network(
+    return MTaxiNetworkImage(
       widget.urls[_currentIndex],
       fit: widget.fit,
       errorBuilder: (_, __, ___) {
@@ -374,14 +383,24 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
     'passengerAcceptedCancelCount',
     'passengerAcceptedCancelLastAt',
   };
-  final TextEditingController _searchController = TextEditingController();
+  late final TextEditingController _searchController = TextEditingController(text: widget.initialQuery);
   final TextEditingController _idSearchController = TextEditingController();
   final TextEditingController _filterFieldController = TextEditingController();
   final TextEditingController _filterValueController = TextEditingController();
   final TextEditingController _intercityPointFilterController =
       TextEditingController();
   final TextEditingController _sortFieldController = TextEditingController();
-  String _userRoleFilter = 'all';
+  late bool _useDashboardPeriod =
+      widget.initialFrom != null && widget.initialTo != null;
+  Map<String, String> get _dashboardPeriodQuery => _useDashboardPeriod
+      ? {'from': widget.initialFrom!, 'to': widget.initialTo!}
+      : const {};
+
+  late String _userRoleFilter = switch (widget.initialUserRole) {
+    'drivers' => 'drivers',
+    'passengers' => 'passengers',
+    _ => 'all',
+  };
   bool _sortDescending = false;
   int _limit = 200;
   final List<DocumentSnapshot<Map<String, dynamic>>> _pageStarts = [];
@@ -691,19 +710,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
       }
     }
 
-    final currentBalance = (initialData['balance'] as num?)?.toDouble() ??
-        double.tryParse((initialData['balance'] ?? '').toString());
-    final targetBalance = (converted['balance'] as num?)?.toDouble() ??
-        double.tryParse((converted['balance'] ?? '').toString());
-    if (isDriverLike &&
-        targetBalance != null &&
-        (currentBalance == null || currentBalance != targetBalance)) {
-      await callAdminMutation(
-        'adminTopUpDriverBalance',
-        {'targetBalance': targetBalance},
-      );
-      remaining.remove('balance');
-    }
+    remaining.remove('balance');
 
     final currentCity = (initialData['city'] ?? '').toString().trim();
     final targetCity = (converted['city'] ?? '').toString().trim();
@@ -976,7 +983,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                   title,
                   style: FlutterFlowTheme.of(context).titleMedium.override(
                         color: _mtaxiAdminText,
-                        font: GoogleFonts.readexPro(
+                        font: TextStyle(
+                          fontFamily: 'Noto Sans',
                           fontWeight: FontWeight.w600,
                           fontStyle: FlutterFlowTheme.of(context)
                               .titleMedium
@@ -1060,7 +1068,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
           children: [
             _buildSingletonSettingsCard(
               context,
-              title: 'main',
+              title: _collectionLabels[widget.collectionName] ??
+                  'Параметры сервиса',
               data: data,
               onEdit: () => _openBackendContentEditor(
                 context,
@@ -1519,7 +1528,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
           children: [
             _buildSingletonSettingsCard(
               context,
-              title: 'main',
+              title: _collectionLabels[widget.collectionName] ??
+                  'Параметры сервиса',
               data: data,
               onEdit: () => _openBackendAppSettingsEditor(
                 context,
@@ -1790,6 +1800,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
         idSearch.isNotEmpty ? idSearch : _searchController.text.trim();
     return FutureBuilder<Map<String, dynamic>>(
       future: makeCloudCall('adminListUsers', {
+        ..._dashboardPeriodQuery,
         'query': query,
         'role': _backendUserRoleFilter(),
         'limit': _limit,
@@ -1913,7 +1924,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                       child: Text(
                         _backendPathId(data, 'userDocPath'),
                         style: FlutterFlowTheme.of(context).bodyMedium.override(
-                              font: GoogleFonts.readexPro(
+                              font: TextStyle(
+                                fontFamily: 'Noto Sans',
                                 fontWeight: FontWeight.w600,
                                 fontStyle: FlutterFlowTheme.of(context)
                                     .bodyMedium
@@ -2052,6 +2064,20 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
             ),
           ),
           const SizedBox(width: 8),
+          if (data['role'] != 'admin' && data['isAdmin'] != true)
+            IconButton(
+              tooltip: 'Завершить все сеансы',
+              icon: const Icon(Icons.logout),
+              onPressed: () => _endBackendUserSessions(reference, data),
+            ),
+          IconButton(
+            tooltip: 'Карточка пользователя и баланс',
+            icon: const Icon(Icons.badge_outlined),
+            onPressed: () async {
+              await openCrmProfile(context, reference.id);
+              if (mounted) setState(() {});
+            },
+          ),
           Tooltip(
             message: 'Редактировать пользователя',
             child: IconButton(
@@ -2068,6 +2094,42 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
     );
   }
 
+  Future<void> _endBackendUserSessions(
+    DocumentReference reference,
+    Map<String, dynamic> data,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Завершить все сеансы?'),
+        content: Text(
+          '${buildAdminUserName(data)} потребуется войти заново на каждом устройстве.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Завершить сеансы'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final response = await makeCloudCall('adminEndUserSessions', {
+      'userDocPath': reference.path,
+    });
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(response['success'] == true
+          ? 'Все сеансы завершены'
+          : response['error']?.toString() ?? 'Не удалось завершить сеансы'),
+    ));
+    if (response['success'] == true) setState(() {});
+  }
+
   Future<void> _openBackendUserEditor(
     BuildContext context, {
     required DocumentReference reference,
@@ -2075,7 +2137,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
   }) async {
     final schema =
         _schemaForEditor('users', data: data) ?? const <_FieldSpec>[];
-    final editable = schema.where((spec) => !spec.readOnly).toList();
+    final editable = schema.where((spec) => !spec.readOnly && spec.key != 'balance').toList();
     final controllers = <String, TextEditingController>{};
     final bools = <String, bool>{};
     for (final spec in editable) {
@@ -2222,6 +2284,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
         idSearch.isNotEmpty ? idSearch : _searchController.text.trim();
     return FutureBuilder<Map<String, dynamic>>(
       future: makeCloudCall('adminListOrders', {
+        ..._dashboardPeriodQuery,
         'query': query,
         if (_backendOrderStatusFilter() != null)
           'status': _backendOrderStatusFilter(),
@@ -2322,7 +2385,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                 Text(
                   _backendPathId(data, 'orderDocPath'),
                   style: FlutterFlowTheme.of(context).bodyMedium.override(
-                        font: GoogleFonts.readexPro(
+                        font: TextStyle(
+                          fontFamily: 'Noto Sans',
                           fontWeight: FontWeight.w600,
                           fontStyle:
                               FlutterFlowTheme.of(context).bodyMedium.fontStyle,
@@ -2338,6 +2402,11 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
               ],
             ),
           ),
+          IconButton(
+            tooltip: 'Карточка заказа',
+            onPressed: () => openCrmOrder(context, reference.id),
+            icon: const Icon(Icons.receipt_long_outlined),
+          ),
         ],
       ),
     );
@@ -2346,6 +2415,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
   Widget _buildBackendPaymentsBody(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>>(
       future: makeCloudCall('adminListPayments', {
+        ..._dashboardPeriodQuery,
         'query': _searchController.text.trim(),
         'limit': _limit,
       }),
@@ -2466,7 +2536,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                         style:
                             FlutterFlowTheme.of(context).titleMedium.override(
                                   color: _mtaxiAdminText,
-                                  font: GoogleFonts.readexPro(
+                                  font: TextStyle(
+                                    fontFamily: 'Noto Sans',
                                     fontWeight: FontWeight.w600,
                                     fontStyle: FlutterFlowTheme.of(context)
                                         .titleMedium
@@ -2482,7 +2553,12 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                     ),
                     _buildStatusChip(
                       context,
-                      label: status.isEmpty ? 'status' : status,
+                      label: {
+                            'success': 'Оплачено',
+                            'pending': 'Ожидается оплата',
+                            'failed': 'Отклонено / отменено'
+                          }[status] ??
+                          (status.isEmpty ? 'Ожидание' : status),
                       color: statusColor,
                     ),
                   ],
@@ -2507,6 +2583,19 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                       ),
                   ],
                 ),
+                if (payment['provider'] == 'kaspi_qr') ...[
+                  const SizedBox(height: 8),
+                  Text(status == 'pending'
+                      ? 'Kaspi · ссылка. Оплата и зачисление проверяются автоматически.'
+                      : 'Kaspi · оплата по ссылке'),
+                  if ((payment['paymentUrl'] ?? '').toString().isNotEmpty &&
+                      status == 'pending')
+                    TextButton.icon(
+                        onPressed: () => Clipboard.setData(ClipboardData(
+                            text: payment['paymentUrl'].toString())),
+                        icon: const Icon(Icons.copy),
+                        label: const Text('Копировать ссылку оплаты')),
+                ],
                 if (payment['provider'] == 'kaspi_manual' &&
                     status == 'pending')
                   KaspiPaymentActions(
@@ -2532,6 +2621,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
   Widget _buildBackendWithdrawalsBody(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>>(
       future: makeCloudCall('adminListWithdrawals', {
+        ..._dashboardPeriodQuery,
         'query': _searchController.text.trim(),
         'limit': _limit,
       }),
@@ -2694,7 +2784,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                         style:
                             FlutterFlowTheme.of(context).titleMedium.override(
                                   color: _mtaxiAdminText,
-                                  font: GoogleFonts.readexPro(
+                                  font: TextStyle(
+                                    fontFamily: 'Noto Sans',
                                     fontWeight: FontWeight.w600,
                                     fontStyle: FlutterFlowTheme.of(context)
                                         .titleMedium
@@ -2770,7 +2861,9 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                           color: Colors.green,
                           textStyle:
                               FlutterFlowTheme.of(context).labelLarge.override(
-                                    font: GoogleFonts.readexPro(),
+                                    font: TextStyle(
+                                      fontFamily: 'Noto Sans',
+                                    ),
                                     color: Colors.white,
                                     letterSpacing: 0.0,
                                   ),
@@ -2789,7 +2882,9 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                           color: Colors.red,
                           textStyle:
                               FlutterFlowTheme.of(context).labelLarge.override(
-                                    font: GoogleFonts.readexPro(),
+                                    font: TextStyle(
+                                      fontFamily: 'Noto Sans',
+                                    ),
                                     color: Colors.white,
                                     letterSpacing: 0.0,
                                   ),
@@ -2929,7 +3024,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                 Text(
                   action.isEmpty ? 'Действие администратора' : action,
                   style: FlutterFlowTheme.of(context).bodyMedium.override(
-                        font: GoogleFonts.readexPro(
+                        font: TextStyle(
+                          fontFamily: 'Noto Sans',
                           fontWeight: FontWeight.w600,
                           fontStyle:
                               FlutterFlowTheme.of(context).bodyMedium.fontStyle,
@@ -3550,7 +3646,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
     required String value,
   }) {
     final labelStyle = FlutterFlowTheme.of(context).bodySmall.override(
-          font: GoogleFonts.readexPro(
+          font: TextStyle(
+            fontFamily: 'Noto Sans',
             fontWeight: FontWeight.w700,
             fontStyle: FlutterFlowTheme.of(context).bodySmall.fontStyle,
           ),
@@ -3559,7 +3656,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
           fontStyle: FlutterFlowTheme.of(context).bodySmall.fontStyle,
         );
     final valueStyle = FlutterFlowTheme.of(context).bodySmall.override(
-          font: GoogleFonts.readexPro(
+          font: TextStyle(
+            fontFamily: 'Noto Sans',
             fontWeight: FlutterFlowTheme.of(context).bodySmall.fontWeight,
             fontStyle: FlutterFlowTheme.of(context).bodySmall.fontStyle,
           ),
@@ -3903,7 +4001,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
     return driverRef != null && status == 4;
   }
 
-  Future<bool> _confirmAdminOrderAction(
+  Future<String?> _confirmAdminOrderAction(
     BuildContext context, {
     required String action,
   }) async {
@@ -3912,7 +4010,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
     final targetStatus = action.startsWith('setStatus:')
         ? int.tryParse(action.split(':').last)
         : null;
-    final confirmed = await showDialog<bool>(
+    var reason = '';
+    return showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
@@ -3924,7 +4023,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                       ? 'Завершить заказ?'
                       : 'Отменить заказ?',
         ),
-        content: Text(
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(
           targetStatus != null
               ? 'Админ принудительно изменит статус заказа. Система синхронизирует активный заказ у пассажира и водителя.'
               : isReopen
@@ -3932,14 +4032,20 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                   : isComplete
                       ? 'Заказ будет закрыт как выполненный, активные ссылки у водителя и пассажира очистятся.'
                       : 'Заказ будет отменен от имени админа. Если комиссия уже списана, система вернет ее текущему водителю один раз.',
-        ),
+          ),
+          TextField(
+            maxLength: 500,
+            onChanged: (value) => reason = value,
+            decoration: const InputDecoration(labelText: 'Причина действия'),
+          ),
+        ]),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('Нет'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
+            onPressed: () => Navigator.of(dialogContext).pop(reason.trim()),
             child: Text(
               targetStatus != null
                   ? 'Поставить'
@@ -3953,7 +4059,6 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
         ],
       ),
     );
-    return confirmed == true;
   }
 
   Future<void> _runAdminOrderAction(
@@ -3966,11 +4071,11 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
       return;
     }
 
-    final confirmed = await _confirmAdminOrderAction(
+    final reason = await _confirmAdminOrderAction(
       context,
       action: action,
     );
-    if (!confirmed) {
+    if (reason == null || !mounted) {
       return;
     }
 
@@ -3985,6 +4090,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
       final response = await makeCloudCall('adminManageOrder', {
         'orderDocPath': orderPath,
         'action': targetStatus == null ? action : 'setStatus',
+        'reason': reason,
         if (targetStatus != null) 'targetStatus': targetStatus,
       });
       final success = response['success'] == true;
@@ -4065,7 +4171,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
         Text(
           'Поставить статус',
           style: FlutterFlowTheme.of(context).labelMedium.override(
-                font: GoogleFonts.readexPro(
+                font: TextStyle(
+                  fontFamily: 'Noto Sans',
                   fontWeight: FontWeight.w700,
                   fontStyle: FlutterFlowTheme.of(context).labelMedium.fontStyle,
                 ),
@@ -4550,7 +4657,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                               style: FlutterFlowTheme.of(sheetContext)
                                   .headlineSmall
                                   .override(
-                                    font: GoogleFonts.readexPro(
+                                    font: TextStyle(
+                                      fontFamily: 'Noto Sans',
                                       fontWeight: FontWeight.w600,
                                       fontStyle:
                                           FlutterFlowTheme.of(sheetContext)
@@ -4726,7 +4834,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
           Text(
             label,
             style: FlutterFlowTheme.of(context).labelSmall.override(
-                  font: GoogleFonts.readexPro(
+                  font: TextStyle(
+                    fontFamily: 'Noto Sans',
                     fontWeight: FontWeight.w700,
                     fontStyle:
                         FlutterFlowTheme.of(context).labelSmall.fontStyle,
@@ -4926,7 +5035,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
     'routercitytocity': 'Маршруты межгород',
     'RouterCityToCity': 'Маршруты межгород',
     'intercityTariff': 'Тариф межгород (км)',
-    'appSettings': 'Настройки (runtime/комиссия/доставка)',
+    'appSettings': 'Настройки сервиса',
     'order': 'Заказы',
     'gruz': 'Доставка (заказы)',
     'GruzDriver': 'Водители доставки',
@@ -5163,6 +5272,26 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
     ],
     'appSettings': [
       _FieldSpec(
+          key: 'autoArrivalRadiusM',
+          label: 'Радиус автоматического прибытия (м)',
+          type: _FieldType.intType),
+      _FieldSpec(
+          key: 'autoArrivalDelaySec',
+          label: 'Ожидание автоматического прибытия (сек)',
+          type: _FieldType.intType),
+      _FieldSpec(
+          key: 'autoDepartureRadiusM',
+          label: 'Удаление от подачи для автостарта (м)',
+          type: _FieldType.intType),
+      _FieldSpec(
+          key: 'autoStartDelaySec',
+          label: 'Ожидание автоматического старта (сек)',
+          type: _FieldType.intType),
+      _FieldSpec(
+          key: 'driverOfferLifetimeSec',
+          label: 'Срок предложения водителя (сек)',
+          type: _FieldType.intType),
+      _FieldSpec(
           key: 'passengerBonusPercent',
           label: 'Бонус пассажиру за поездку (%)',
           type: _FieldType.doubleType),
@@ -5285,7 +5414,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
         title: Text(
           _collectionLabels[widget.collectionName] ?? widget.collectionName,
           style: FlutterFlowTheme.of(context).headlineMedium.override(
-                font: GoogleFonts.readexPro(
+                font: TextStyle(
+                  fontFamily: 'Noto Sans',
                   fontWeight: FontWeight.w600,
                   fontStyle:
                       FlutterFlowTheme.of(context).headlineMedium.fontStyle,
@@ -5380,10 +5510,20 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_useDashboardPeriod)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InputChip(
+                label: const Text('Период из сводки'),
+                onDeleted: () => setState(() => _useDashboardPeriod = false),
+                deleteButtonTooltipMessage: 'Показать за всё время',
+              ),
+            ),
           Text(
             'Фильтры',
             style: FlutterFlowTheme.of(context).bodyMedium.override(
-                  font: GoogleFonts.readexPro(
+                  font: TextStyle(
+                    fontFamily: 'Noto Sans',
                     fontWeight: FontWeight.w600,
                     fontStyle:
                         FlutterFlowTheme.of(context).bodyMedium.fontStyle,
@@ -5569,7 +5709,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                   height: 36,
                   color: _mtaxiSurface2,
                   textStyle: FlutterFlowTheme.of(context).bodySmall.override(
-                        font: GoogleFonts.readexPro(
+                        font: TextStyle(
+                          fontFamily: 'Noto Sans',
                           fontWeight: FontWeight.w600,
                           fontStyle:
                               FlutterFlowTheme.of(context).bodySmall.fontStyle,
@@ -5834,7 +5975,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
           Text(
             title,
             style: FlutterFlowTheme.of(context).bodyMedium.override(
-                  font: GoogleFonts.readexPro(
+                  font: TextStyle(
+                    fontFamily: 'Noto Sans',
                     fontWeight: FontWeight.w600,
                     fontStyle:
                         FlutterFlowTheme.of(context).bodyMedium.fontStyle,
@@ -5871,7 +6013,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
               height: 40,
               color: _mtaxiSurface2,
               textStyle: FlutterFlowTheme.of(context).bodySmall.override(
-                    font: GoogleFonts.readexPro(
+                    font: TextStyle(
+                      fontFamily: 'Noto Sans',
                       fontWeight: FontWeight.w600,
                       fontStyle:
                           FlutterFlowTheme.of(context).bodySmall.fontStyle,
@@ -5893,7 +6036,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
               height: 40,
               color: _mtaxiSurface2,
               textStyle: FlutterFlowTheme.of(context).bodySmall.override(
-                    font: GoogleFonts.readexPro(
+                    font: TextStyle(
+                      fontFamily: 'Noto Sans',
                       fontWeight: FontWeight.w600,
                       fontStyle:
                           FlutterFlowTheme.of(context).bodySmall.fontStyle,
@@ -5995,7 +6139,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                   : 'Коллекция не указана',
               textAlign: TextAlign.center,
               style: FlutterFlowTheme.of(context).bodyLarge.override(
-                    font: GoogleFonts.readexPro(
+                    font: TextStyle(
+                      fontFamily: 'Noto Sans',
                       fontWeight: FontWeight.w600,
                       fontStyle:
                           FlutterFlowTheme.of(context).bodyLarge.fontStyle,
@@ -6016,7 +6161,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                 height: 44,
                 color: _mtaxiMint,
                 textStyle: FlutterFlowTheme.of(context).titleSmall.override(
-                      font: GoogleFonts.readexPro(
+                      font: TextStyle(
+                        fontFamily: 'Noto Sans',
                         fontWeight: FontWeight.w600,
                         fontStyle:
                             FlutterFlowTheme.of(context).titleSmall.fontStyle,
@@ -6059,7 +6205,7 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
           'Акция водителей: ${data['driverBonusEnabled'] == true ? 'включена' : 'выключена'}',
         if (data['driverBonusTargetOrders'] != null &&
             data['driverBonusReward'] != null)
-          '${data['driverBonusTargetOrders']} заказов за сутки → ${data['driverBonusReward']} бонусных ₸',
+          '${data['driverBonusTargetOrders']} заказов за сутки; награда ${data['driverBonusReward']} бонусных ₸',
         if (data['passengerBonusPercent'] != null)
           'Бонус пассажиру: ${data['passengerBonusPercent']}%',
         if (data['passengerBonusSpendPercent'] != null)
@@ -6361,7 +6507,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                               : 'Редактирование',
                       style:
                           FlutterFlowTheme.of(context).headlineSmall.override(
-                                font: GoogleFonts.readexPro(
+                                font: TextStyle(
+                                  fontFamily: 'Noto Sans',
                                   fontWeight: FontWeight.w600,
                                   fontStyle: FlutterFlowTheme.of(context)
                                       .headlineSmall
@@ -6970,14 +7117,16 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                                                 ? _mtaxiMint
                                                 : FlutterFlowTheme.of(context)
                                                     .error,
-                                            textStyle: FlutterFlowTheme.of(
-                                                    context)
-                                                .bodySmall
-                                                .override(
-                                                  font: GoogleFonts.readexPro(),
-                                                  color: Colors.white,
-                                                  letterSpacing: 0.0,
-                                                ),
+                                            textStyle:
+                                                FlutterFlowTheme.of(context)
+                                                    .bodySmall
+                                                    .override(
+                                                      font: TextStyle(
+                                                        fontFamily: 'Noto Sans',
+                                                      ),
+                                                      color: Colors.white,
+                                                      letterSpacing: 0.0,
+                                                    ),
                                             elevation: 0,
                                             borderRadius:
                                                 BorderRadius.circular(10),
@@ -7071,7 +7220,9 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                                       style: FlutterFlowTheme.of(context)
                                           .bodySmall
                                           .override(
-                                            font: GoogleFonts.readexPro(),
+                                            font: TextStyle(
+                                              fontFamily: 'Noto Sans',
+                                            ),
                                             color: FlutterFlowTheme.of(context)
                                                 .error,
                                             letterSpacing: 0.0,
@@ -7152,7 +7303,9 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                           errorText!,
                           style:
                               FlutterFlowTheme.of(context).bodyMedium.override(
-                                    font: GoogleFonts.readexPro(),
+                                    font: TextStyle(
+                                      fontFamily: 'Noto Sans',
+                                    ),
                                     color: FlutterFlowTheme.of(context).error,
                                     letterSpacing: 0.0,
                                   ),
@@ -7174,7 +7327,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                               textStyle: FlutterFlowTheme.of(context)
                                   .titleSmall
                                   .override(
-                                    font: GoogleFonts.readexPro(
+                                    font: TextStyle(
+                                      fontFamily: 'Noto Sans',
                                       fontWeight: FontWeight.w600,
                                       fontStyle: FlutterFlowTheme.of(context)
                                           .titleSmall
@@ -7419,7 +7573,8 @@ class _AdminCollectionWidgetState extends State<AdminCollectionWidget> {
                               textStyle: FlutterFlowTheme.of(context)
                                   .titleSmall
                                   .override(
-                                    font: GoogleFonts.readexPro(
+                                    font: TextStyle(
+                                      fontFamily: 'Noto Sans',
                                       fontWeight: FontWeight.w600,
                                       fontStyle: FlutterFlowTheme.of(context)
                                           .titleSmall

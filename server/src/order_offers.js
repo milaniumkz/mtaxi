@@ -1,5 +1,7 @@
+const { hasMinimumDriverBalance, isDriverOffDuty, enforceDriverMinimumBalance, driverMinimumBalanceError } = require("./driver_availability");
+const { trackingScope, offerReadScope, financialOrderScope } = require("./store/scopes");
 const { withStoreAsync, readStoreAsync, newId } = require("./store");
-const { acceptOrderInStore } = require("./orders");
+const { acceptOrderInStore, requiredDriverBalance } = require("./orders");
 const { routeLookup } = require("./geocoding");
 const { queueOrderPushEventInStore } = require("./push");
 const { reservePassengerBonus } = require("./passenger_bonuses");
@@ -15,7 +17,7 @@ const point = (p) =>
     ? { lat: Number(p.latitude ?? p.lat), lng: Number(p.longitude ?? p.lng) }
     : null;
 const freshPoint = (u) =>
-  u?.coordsUpdatedAt && Date.now() - Date.parse(u.coordsUpdatedAt) < 120000
+  u?.coordsUpdatedAt && Number(u.coordsAccuracy) > 0 && Number(u.coordsAccuracy) <= 65 && Date.now() - Date.parse(u.coordsUpdatedAt) < 120000
     ? point(u.coords)
     : null;
 function driverDetails(store, user) {
@@ -39,10 +41,13 @@ function driverDetails(store, user) {
 }
 async function submitOrderOfferAsync(data, auth) {
   if (!auth?.user) return fail("UNAUTHENTICATED", "Войдите в приложение");
+  if (data.expectedDriverId && data.expectedDriverId !== auth.user.id) {
+    return fail("DRIVER_CHANGED", "Заказ был показан другому аккаунту");
+  }
   const price = Number(data.price);
   if (!Number.isSafeInteger(price) || price < 500 || price > 10000000)
     return fail("PRICE_MINIMUM", "Цена — целое число от 500 ₸");
-  const snapshot = await readStoreAsync();
+  const snapshot = await readStoreAsync(offerReadScope(idOf(data), auth.user.id));
   const order = snapshot.orders.find((o) => o.id === idOf(data));
   const driver = snapshot.users.find((u) => u.id === auth.user.id);
   if (
@@ -50,6 +55,7 @@ async function submitOrderOfferAsync(data, auth) {
     order.status !== 0 ||
     order.userId === driver?.id ||
     driver?.isDriver !== true ||
+    isDriverOffDuty(driver) ||
     driver.statusDriver !== "approved"
   )
     return fail("OFFER_FORBIDDEN", "Нельзя предложить цену по этому заказу");
@@ -69,11 +75,22 @@ async function submitOrderOfferAsync(data, auth) {
     if (
       !o ||
       o.status !== 0 ||
-      d?.statusDriver !== "approved" ||
+      d?.isDriver !== true ||
+      o.userId === d.id ||
+      isDriverOffDuty(d) ||
+      d.statusDriver !== "approved" ||
       d.blocked ||
       d.hasActiveDriverOrder
     )
       return fail("ORDER_NOT_AVAILABLE", "Заказ уже недоступен");
+    if (!hasMinimumDriverBalance(d)) {
+      enforceDriverMinimumBalance(d);
+      return driverMinimumBalanceError();
+    }
+    const commission = requiredDriverBalance({ price }, store.settings);
+    if (d.vip !== true && (Number(d.balance) || 0) + Math.max(0, Number(d.bonusBalance) || 0) < commission) {
+      return fail("INSUFFICIENT_DRIVER_BALANCE", `Недостаточно баланса для предложения. Нужно минимум ${commission} ₸`);
+    }
     o.offers ||= [];
     const prior = o.offers.find((x) => x.driverId === d.id);
     if (prior && Date.now() - Date.parse(prior.createdAt) < 5000)
@@ -90,7 +107,7 @@ async function submitOrderOfferAsync(data, auth) {
       price,
       etaMinutes,
       createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 120000).toISOString(),
+      expiresAt: new Date(Date.now() + Math.min(120, Math.max(15, Number(store.settings?.driverOfferLifetimeSec) || 30)) * 1000).toISOString(),
       status: "pending",
     };
     o.offers.push(offer);
@@ -106,14 +123,18 @@ async function submitOrderOfferAsync(data, auth) {
       initialPageName: "seachDriver",
     });
     return { success: true, offer };
-  });
+  }, financialOrderScope(order.id, driver.id));
 }
 async function listOrderOffersAsync(data, auth) {
   if (!auth?.user) return fail("UNAUTHENTICATED", "Войдите в приложение");
-  const store = await readStoreAsync();
+  const store = await readStoreAsync(offerReadScope(idOf(data)));
   const o = store.orders.find((x) => x.id === idOf(data));
-  if (!o || o.userId !== auth.user.id)
-    return fail("ORDER_FORBIDDEN", "Нет доступа к предложениям");
+  if (!o) return fail("ORDER_FORBIDDEN", "Нет доступа к предложениям");
+  if (o.userId !== auth.user.id) {
+    const own = (o.offers || []).filter(x => x.driverId === auth.user.id);
+    if (!own.length && o.driverId !== auth.user.id) return fail("ORDER_FORBIDDEN", "Нет доступа к предложениям");
+    return {success:true, orderStatus:Number(o.status), assignedToCurrentDriver:o.driverId === auth.user.id && [2,3,4].includes(Number(o.status)), offers:own.map(x => ({...x,status:x.status === 'pending' && Date.parse(x.expiresAt) <= Date.now() ? 'expired' : x.status}))};
+  }
   return {
     success: true,
     offers:
@@ -126,6 +147,8 @@ async function listOrderOffersAsync(data, auth) {
                 (d) =>
                   d.id === x.driverId &&
                   !d.blocked &&
+                  !isDriverOffDuty(d) &&
+                  hasMinimumDriverBalance(d) &&
                   d.statusDriver === "approved" &&
                   !d.hasActiveDriverOrder,
               ),
@@ -154,8 +177,15 @@ async function respondOrderOfferAsync(data, auth) {
       return { success: true };
     }
     const driver = store.users.find((u) => u.id === offer.driverId);
-    if (!driver || driver.blocked)
-      return fail("DRIVER_UNAVAILABLE", "Водитель недоступен");
+    const unavailable = () => {
+      offer.status = "closed";
+      return fail("OFFER_UNAVAILABLE", "Предложение больше недоступно. Выберите другое.");
+    };
+    if (!driver || driver.blocked || isDriverOffDuty(driver)) return unavailable();
+    if (!hasMinimumDriverBalance(driver)) {
+      enforceDriverMinimumBalance(driver);
+      return unavailable();
+    }
     const passenger = store.users.find((u) => u.id === o.userId);
     const previous = {
       price: o.price,
@@ -196,18 +226,19 @@ async function respondOrderOfferAsync(data, auth) {
       passenger.balance = balance;
       passenger.passengerBonusBalance = bonus;
       store.ledger.length = ledgerLength;
-      return result;
+      return reservation || unavailable();
     }
+    enforceDriverMinimumBalance(passenger);
     o.acceptedOfferId = offer.id;
     o.offers.forEach((x) => {
       x.status = x.id === offer.id ? "accepted" : "closed";
     });
     return result;
-  });
+  }, financialOrderScope(idOf(data), auth.user.id, data.offerId));
 }
 async function getTripTrackingAsync(data, auth) {
   if (!auth?.user) return fail("UNAUTHENTICATED", "Войдите в приложение");
-  const store = await readStoreAsync();
+  const store = await readStoreAsync(trackingScope(idOf(data)));
   const o = store.orders.find((x) => x.id === idOf(data));
   if (!o || ![o.userId, o.driverId].includes(auth.user.id))
     return fail("ORDER_FORBIDDEN", "Нет доступа к маршруту");

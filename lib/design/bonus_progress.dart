@@ -19,47 +19,53 @@ class BonusProgress extends StatelessWidget {
     final progress = count != null && target != null && target > 0
         ? (count / target).clamp(0.0, 1.0).toDouble()
         : null;
-    if (!detailed)
+    if (!detailed) {
+      final title = enabled
+          ? tr('Бонусы водителя', 'Жүргізуші бонустары')
+          : tr('Акция отключена', 'Акция өшірілген');
       return MTaxiCard(
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-            Text(
-                enabled
-                    ? tr('Акция: ${count ?? '—'}/${target ?? '—'} заказов',
-                        'Акция: ${count ?? '—'}/${target ?? '—'} тапсырыс')
-                    : tr('Акция отключена', 'Акция өшірілген'),
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-            if (enabled && progress != null) ...[
-              const SizedBox(height: 8),
-              LinearProgressIndicator(value: progress, minHeight: 5)
-            ],
-            const SizedBox(height: 8),
+        color: MTaxiDesign.selected(context),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            if (enabled && reward != null)
+              Text('+ ${formatAppCurrency(reward.toDouble())}',
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontWeight: FontWeight.w700)),
+          ]),
+          if (enabled) ...[
+            const SizedBox(height: 4),
             Text(
                 data['awarded'] == true
                     ? tr('Награда за сегодня начислена',
                         'Бүгінгі сыйақы есептелді')
-                    : reward == null
-                        ? tr('Награда уточняется', 'Сыйақы нақтылануда')
-                        : tr(
-                            'Награда ${formatAppCurrency(reward.toDouble())} · до 00:00',
-                            'Сыйақы ${formatAppCurrency(reward.toDouble())} · 00:00-ге дейін'),
-                style: const TextStyle(fontSize: 12)),
-          ]));
+                    : tr('${count ?? '—'} из ${target ?? '—'} заказов сегодня',
+                        'Бүгін ${count ?? '—'} / ${target ?? '—'} тапсырыс'),
+                style: const TextStyle(fontSize: 11)),
+            if (progress != null) ...[
+              const SizedBox(height: 6),
+              LinearProgressIndicator(value: progress, minHeight: 4),
+            ],
+          ],
+        ]),
+      );
+    }
     return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
           MTaxiCard(
-              color: detailed ? MTaxiDesign.gold : null,
+              color: MTaxiDesign.selected(context),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(tr('Бонусы водителя', 'Жүргізуші бонустары'),
                         style: TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: detailed ? MTaxiDesign.ink : null)),
+                            color: Theme.of(context).colorScheme.onSurface)),
                     const SizedBox(height: 12),
                     Text(
                         balance == null
@@ -68,13 +74,13 @@ class BonusProgress extends StatelessWidget {
                         style: TextStyle(
                             fontSize: detailed ? 36 : 25,
                             fontWeight: FontWeight.w700,
-                            color: detailed ? MTaxiDesign.ink : null)),
+                            color: Theme.of(context).colorScheme.onSurface)),
                     const SizedBox(height: 10),
                     Text(
                         tr('Только на комиссию сервиса. Вывод недоступен.',
                             'Тек сервис комиссиясына. Шығаруға болмайды.'),
                         style: TextStyle(
-                            color: detailed ? MTaxiDesign.ink : null)),
+                            color: Theme.of(context).colorScheme.onSurface)),
                   ])),
           const SizedBox(height: 16),
           MTaxiCard(

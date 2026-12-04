@@ -25,7 +25,7 @@ if (health.ok !== true || health.service !== 'mtaxi-backend' || health.store?.ty
 }
 NODE
 cd "$root_dir"
-flutter build apk --profile --dart-define=MTAXI_REQUIRE_REMOTE_BACKEND=true --dart-define="MTAXI_BACKEND_URL=$backend_url"
+flutter build apk --profile --dart-define=MTAXI_PREFER_WHATSAPP=true --dart-define=MTAXI_REQUIRE_REMOTE_BACKEND=true --dart-define="MTAXI_BACKEND_URL=$backend_url"
 # Sign the final artifact explicitly. Flutter/AGP may select their own debug
 # signing configuration; that must never determine the published certificate.
 signed_apk="build/app/outputs/flutter-apk/app-profile-persistent.apk"

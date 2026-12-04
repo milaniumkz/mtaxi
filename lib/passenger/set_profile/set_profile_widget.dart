@@ -1,3 +1,6 @@
+import '/design/screen_heading.dart';
+import '/design/mtaxi_theme.dart';
+import '/backend/uploads/mtaxi_network_image.dart';
 import '/auth/backend_auth/auth_util.dart';
 import '/backend/app_city_tariffs/app_city_tariffs.dart';
 import '/backend/backend.dart';
@@ -20,7 +23,7 @@ import 'set_profile_model.dart';
 export 'set_profile_model.dart';
 import '/flutter_flow/custom_functions.dart' as functions;
 
-const _mtaxiMint = Color(0xFF126E68);
+const _mtaxiMint = Color(0xFF104D38);
 const _mtaxiMuted = Color(0xFF5C6862);
 
 class SetProfileWidget extends StatefulWidget {
@@ -418,13 +421,10 @@ class _SetProfileWidgetState extends State<SetProfileWidget>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = isDark ? const Color(0xFF1B2528) : const Color(0xFFFCFCFA);
-    final surface = isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
-    final textColor = isDark ? Colors.white : const Color(0xFF1B242B);
-    final appBarBg = isDark ? _mtaxiMint : surface;
-    final appBarText = isDark ? Colors.white : textColor;
-    const ctaTextColor = Color(0xFF1B242B);
-    final mutedColor = isDark ? const Color(0xFF9EA8B0) : _mtaxiMuted;
+    final pageBg = isDark ? const Color(0xFF14261F) : const Color(0xFFF3F3E9);
+    final surface = isDark ? const Color(0xFF20362E) : const Color(0xFFFFFFFF);
+    final scheme = Theme.of(context).colorScheme;
+    final mutedColor = isDark ? const Color(0xFFB5CBBF) : _mtaxiMuted;
     return GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus();
@@ -434,25 +434,7 @@ class _SetProfileWidgetState extends State<SetProfileWidget>
         key: scaffoldKey,
         resizeToAvoidBottomInset: true,
         backgroundColor: pageBg,
-        appBar: AppBar(
-          backgroundColor: appBarBg,
-          iconTheme: IconThemeData(color: appBarText),
-          automaticallyImplyLeading: true,
-          centerTitle: true,
-          elevation: 0,
-          title: Text(
-            _tr(
-              ru: 'Регистрация пассажира',
-              kk: 'Жолаушыны тіркеу',
-            ),
-            style: FlutterFlowTheme.of(context).titleLarge.override(
-                  font: TextStyle(
-                      fontFamily: 'Noto Sans', fontWeight: FontWeight.w800),
-                  color: appBarText,
-                  fontWeight: FontWeight.w800,
-                ),
-          ),
-        ),
+        appBar: AppBar(title: const MTaxiBrand(compact: true)),
         body: SafeArea(
           top: true,
           child: SingleChildScrollView(
@@ -464,7 +446,17 @@ class _SetProfileWidgetState extends State<SetProfileWidget>
             child: Column(
               mainAxisSize: MainAxisSize.max,
               children: [
-                const SizedBox(height: 28),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                  child: SizedBox(width: 360,
+                    child: MTaxiScreenHeading(
+                      icon: Icons.person_outline,
+                      section: _tr(ru: 'ПОДКЛЮЧЕНИЕ', kk: 'ҚОСЫЛУ'),
+                      title: _tr(ru: 'Анкета пассажира', kk: 'Жолаушы сауалнамасы'),
+                      description: _tr(ru: 'Давайте познакомимся.', kk: 'Танысайық.'),
+                    )),
+                ),
+
                 Column(
                   mainAxisSize: MainAxisSize.max,
                   children: [
@@ -485,253 +477,6 @@ class _SetProfileWidgetState extends State<SetProfileWidget>
                             crossAxisAlignment: WrapCrossAlignment.start,
                             runSpacing: 8.0,
                             children: [
-                              Column(
-                                mainAxisSize: MainAxisSize.max,
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      left: 12.0,
-                                      right: 12.0,
-                                      top: 8.0,
-                                      bottom: 4.0,
-                                    ),
-                                    child: Text(
-                                      _tr(
-                                        ru: 'Фото профиля',
-                                        kk: 'Профиль суреті (міндетті емес)',
-                                      ),
-                                      style: FlutterFlowTheme.of(context)
-                                          .bodySmall
-                                          .override(
-                                            font: TextStyle(
-                                              fontFamily: 'Noto Sans',
-                                              fontWeight:
-                                                  FlutterFlowTheme.of(context)
-                                                      .bodySmall
-                                                      .fontWeight,
-                                              fontStyle:
-                                                  FlutterFlowTheme.of(context)
-                                                      .bodySmall
-                                                      .fontStyle,
-                                            ),
-                                            letterSpacing: 0.0,
-                                            fontWeight:
-                                                FlutterFlowTheme.of(context)
-                                                    .bodySmall
-                                                    .fontWeight,
-                                            fontStyle:
-                                                FlutterFlowTheme.of(context)
-                                                    .bodySmall
-                                                    .fontStyle,
-                                            color: mutedColor,
-                                          ),
-                                    ),
-                                  ),
-                                  InkWell(
-                                    splashColor: Colors.transparent,
-                                    focusColor: Colors.transparent,
-                                    hoverColor: Colors.transparent,
-                                    highlightColor: Colors.transparent,
-                                    onTap: () async {
-                                      if (currentUserUid.trim().isEmpty) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Сначала войдите в аккаунт заново и повторите попытку',
-                                            ),
-                                            duration: Duration(seconds: 2),
-                                          ),
-                                        );
-                                        return;
-                                      }
-                                      final selectedMedia =
-                                          await selectMediaWithSourceBottomSheet(
-                                        context: context,
-                                        allowPhoto: true,
-                                        maxWidth: 1400.0,
-                                        maxHeight: 1400.0,
-                                        imageQuality: 78,
-                                      );
-                                      if (selectedMedia != null &&
-                                          selectedMedia.every((m) =>
-                                              validateFileFormat(
-                                                  m.storagePath, context))) {
-                                        showUploadMessage(
-                                          context,
-                                          _tr(
-                                            ru: 'Загружаем фото...',
-                                            kk: 'Фото жүктелуде...',
-                                          ),
-                                          showLoading: true,
-                                        );
-                                        safeSetState(() => _model
-                                                .isDataUploading_uploadData9bb =
-                                            true);
-                                        var selectedUploadedFiles =
-                                            <FFUploadedFile>[];
-
-                                        var downloadUrls = <String>[];
-                                        String? uploadError;
-                                        try {
-                                          selectedUploadedFiles = selectedMedia
-                                              .map((m) => FFUploadedFile(
-                                                    name: m.storagePath
-                                                        .split('/')
-                                                        .last,
-                                                    bytes: m.bytes,
-                                                    height:
-                                                        m.dimensions?.height,
-                                                    width: m.dimensions?.width,
-                                                    blurHash: m.blurHash,
-                                                    originalFilename:
-                                                        m.originalFilename,
-                                                  ))
-                                              .toList();
-
-                                          downloadUrls = (await Future.wait(
-                                            selectedMedia.map(
-                                              (m) async => await uploadData(
-                                                  m.storagePath, m.bytes),
-                                            ),
-                                          ))
-                                              .where((u) => u != null)
-                                              .map((u) => u!)
-                                              .toList();
-                                        } catch (e) {
-                                          uploadError = e
-                                              .toString()
-                                              .replaceFirst('Exception: ', '')
-                                              .trim();
-                                        } finally {
-                                          _model.isDataUploading_uploadData9bb =
-                                              false;
-                                          ScaffoldMessenger.of(context)
-                                              .hideCurrentSnackBar();
-                                        }
-                                        if (uploadError == null &&
-                                            selectedUploadedFiles.length ==
-                                                selectedMedia.length &&
-                                            downloadUrls.length ==
-                                                selectedMedia.length) {
-                                          safeSetState(() {
-                                            _model.uploadedLocalFile_uploadData9bb =
-                                                selectedUploadedFiles.first;
-                                            _model.uploadedFileUrl_uploadData9bb =
-                                                downloadUrls.first;
-                                          });
-                                          final draftSaved =
-                                              await _savePassengerRegistrationDraft(
-                                            photoUrl: downloadUrls.first,
-                                          );
-                                          await _refreshExistingRegistrationDraft();
-                                          if (!draftSaved) {
-                                            return;
-                                          }
-                                          if (!mounted) return;
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                _tr(
-                                                  ru: 'Фото загружено',
-                                                  kk: 'Фото жүктелді',
-                                                ),
-                                              ),
-                                              duration:
-                                                  const Duration(seconds: 2),
-                                            ),
-                                          );
-                                        } else {
-                                          safeSetState(() {});
-                                          if (!mounted) return;
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                uploadError?.isNotEmpty == true
-                                                    ? uploadError!
-                                                    : 'Не удалось загрузить фото профиля',
-                                              ),
-                                              duration: Duration(seconds: 2),
-                                            ),
-                                          );
-                                          return;
-                                        }
-                                      }
-                                    },
-                                    child: Container(
-                                      width: 42.0,
-                                      height: 42.0,
-                                      child: Stack(
-                                        children: [
-                                          if (_model
-                                                  .uploadedFileUrl_uploadData9bb !=
-                                              '')
-                                            ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(8.0),
-                                              child:
-                                                  ((_model.uploadedLocalFile_uploadData9bb
-                                                                  .bytes ??
-                                                              Uint8List(0))
-                                                          .isNotEmpty)
-                                                      ? Image.memory(
-                                                          _model.uploadedLocalFile_uploadData9bb
-                                                                  .bytes ??
-                                                              Uint8List(0),
-                                                          width: 42.0,
-                                                          height: 42.0,
-                                                          fit: BoxFit.cover,
-                                                        )
-                                                      : Image.network(
-                                                          _model
-                                                              .uploadedFileUrl_uploadData9bb,
-                                                          width: 42.0,
-                                                          height: 42.0,
-                                                          fit: BoxFit.cover,
-                                                          errorBuilder: (
-                                                            _,
-                                                            __,
-                                                            ___,
-                                                          ) =>
-                                                              Icon(
-                                                            Icons
-                                                                .broken_image_outlined,
-                                                            color: FlutterFlowTheme
-                                                                    .of(context)
-                                                                .secondaryText,
-                                                            size: 36.0,
-                                                          ),
-                                                        ),
-                                            ),
-                                          if (_model
-                                                  .uploadedFileUrl_uploadData9bb ==
-                                              '')
-                                            Padding(
-                                              padding: EdgeInsets.all(5.0),
-                                              child: Container(
-                                                width: 42.0,
-                                                height: 42.0,
-                                                decoration: BoxDecoration(
-                                                  color: Colors.transparent,
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                          8.0),
-                                                ),
-                                                child: Icon(
-                                                  Icons.add,
-                                                  color: _mtaxiMint,
-                                                  size: 28.0,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
                               Column(
                                 mainAxisSize: MainAxisSize.max,
                                 children: [
@@ -1507,6 +1252,253 @@ class _SetProfileWidgetState extends State<SetProfileWidget>
                                   ),
                                 ],
                               ),
+                              Column(
+                                mainAxisSize: MainAxisSize.max,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      left: 12.0,
+                                      right: 12.0,
+                                      top: 8.0,
+                                      bottom: 4.0,
+                                    ),
+                                    child: Text(
+                                      _tr(
+                                        ru: 'Фото профиля',
+                                        kk: 'Профиль суреті (міндетті емес)',
+                                      ),
+                                      style: FlutterFlowTheme.of(context)
+                                          .bodySmall
+                                          .override(
+                                            font: TextStyle(
+                                              fontFamily: 'Noto Sans',
+                                              fontWeight:
+                                                  FlutterFlowTheme.of(context)
+                                                      .bodySmall
+                                                      .fontWeight,
+                                              fontStyle:
+                                                  FlutterFlowTheme.of(context)
+                                                      .bodySmall
+                                                      .fontStyle,
+                                            ),
+                                            letterSpacing: 0.0,
+                                            fontWeight:
+                                                FlutterFlowTheme.of(context)
+                                                    .bodySmall
+                                                    .fontWeight,
+                                            fontStyle:
+                                                FlutterFlowTheme.of(context)
+                                                    .bodySmall
+                                                    .fontStyle,
+                                            color: mutedColor,
+                                          ),
+                                    ),
+                                  ),
+                                  InkWell(
+                                    splashColor: Colors.transparent,
+                                    focusColor: Colors.transparent,
+                                    hoverColor: Colors.transparent,
+                                    highlightColor: Colors.transparent,
+                                    onTap: () async {
+                                      if (currentUserUid.trim().isEmpty) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Сначала войдите в аккаунт заново и повторите попытку',
+                                            ),
+                                            duration: Duration(seconds: 2),
+                                          ),
+                                        );
+                                        return;
+                                      }
+                                      final selectedMedia =
+                                          await selectMediaWithSourceBottomSheet(
+                                        context: context,
+                                        allowPhoto: true,
+                                        maxWidth: 1400.0,
+                                        maxHeight: 1400.0,
+                                        imageQuality: 78,
+                                      );
+                                      if (selectedMedia != null &&
+                                          selectedMedia.every((m) =>
+                                              validateFileFormat(
+                                                  m.storagePath, context))) {
+                                        showUploadMessage(
+                                          context,
+                                          _tr(
+                                            ru: 'Загружаем фото...',
+                                            kk: 'Фото жүктелуде...',
+                                          ),
+                                          showLoading: true,
+                                        );
+                                        safeSetState(() => _model
+                                                .isDataUploading_uploadData9bb =
+                                            true);
+                                        var selectedUploadedFiles =
+                                            <FFUploadedFile>[];
+
+                                        var downloadUrls = <String>[];
+                                        String? uploadError;
+                                        try {
+                                          selectedUploadedFiles = selectedMedia
+                                              .map((m) => FFUploadedFile(
+                                                    name: m.storagePath
+                                                        .split('/')
+                                                        .last,
+                                                    bytes: m.bytes,
+                                                    height:
+                                                        m.dimensions?.height,
+                                                    width: m.dimensions?.width,
+                                                    blurHash: m.blurHash,
+                                                    originalFilename:
+                                                        m.originalFilename,
+                                                  ))
+                                              .toList();
+
+                                          downloadUrls = (await Future.wait(
+                                            selectedMedia.map(
+                                              (m) async => await uploadData(
+                                                  m.storagePath, m.bytes),
+                                            ),
+                                          ))
+                                              .where((u) => u != null)
+                                              .map((u) => u!)
+                                              .toList();
+                                        } catch (e) {
+                                          uploadError = e
+                                              .toString()
+                                              .replaceFirst('Exception: ', '')
+                                              .trim();
+                                        } finally {
+                                          _model.isDataUploading_uploadData9bb =
+                                              false;
+                                          ScaffoldMessenger.of(context)
+                                              .hideCurrentSnackBar();
+                                        }
+                                        if (uploadError == null &&
+                                            selectedUploadedFiles.length ==
+                                                selectedMedia.length &&
+                                            downloadUrls.length ==
+                                                selectedMedia.length) {
+                                          safeSetState(() {
+                                            _model.uploadedLocalFile_uploadData9bb =
+                                                selectedUploadedFiles.first;
+                                            _model.uploadedFileUrl_uploadData9bb =
+                                                downloadUrls.first;
+                                          });
+                                          final draftSaved =
+                                              await _savePassengerRegistrationDraft(
+                                            photoUrl: downloadUrls.first,
+                                          );
+                                          await _refreshExistingRegistrationDraft();
+                                          if (!draftSaved) {
+                                            return;
+                                          }
+                                          if (!mounted) return;
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                _tr(
+                                                  ru: 'Фото загружено',
+                                                  kk: 'Фото жүктелді',
+                                                ),
+                                              ),
+                                              duration:
+                                                  const Duration(seconds: 2),
+                                            ),
+                                          );
+                                        } else {
+                                          safeSetState(() {});
+                                          if (!mounted) return;
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                uploadError?.isNotEmpty == true
+                                                    ? uploadError!
+                                                    : 'Не удалось загрузить фото профиля',
+                                              ),
+                                              duration: Duration(seconds: 2),
+                                            ),
+                                          );
+                                          return;
+                                        }
+                                      }
+                                    },
+                                    child: Container(
+                                      width: 42.0,
+                                      height: 42.0,
+                                      child: Stack(
+                                        children: [
+                                          if (_model
+                                                  .uploadedFileUrl_uploadData9bb !=
+                                              '')
+                                            ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(8.0),
+                                              child:
+                                                  ((_model.uploadedLocalFile_uploadData9bb
+                                                                  .bytes ??
+                                                              Uint8List(0))
+                                                          .isNotEmpty)
+                                                      ? Image.memory(
+                                                          _model.uploadedLocalFile_uploadData9bb
+                                                                  .bytes ??
+                                                              Uint8List(0),
+                                                          width: 42.0,
+                                                          height: 42.0,
+                                                          fit: BoxFit.cover,
+                                                        )
+                                                      : MTaxiNetworkImage(
+                                                          _model
+                                                              .uploadedFileUrl_uploadData9bb,
+                                                          width: 42.0,
+                                                          height: 42.0,
+                                                          fit: BoxFit.cover,
+                                                          errorBuilder: (
+                                                            _,
+                                                            __,
+                                                            ___,
+                                                          ) =>
+                                                              Icon(
+                                                            Icons
+                                                                .broken_image_outlined,
+                                                            color: FlutterFlowTheme
+                                                                    .of(context)
+                                                                .secondaryText,
+                                                            size: 36.0,
+                                                          ),
+                                                        ),
+                                            ),
+                                          if (_model
+                                                  .uploadedFileUrl_uploadData9bb ==
+                                              '')
+                                            Padding(
+                                              padding: EdgeInsets.all(5.0),
+                                              child: Container(
+                                                width: 42.0,
+                                                height: 42.0,
+                                                decoration: BoxDecoration(
+                                                  color: Colors.transparent,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          8.0),
+                                                ),
+                                                child: Icon(
+                                                  Icons.add,
+                                                  color: _mtaxiMint,
+                                                  size: 28.0,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ],
                           ),
                           Padding(
@@ -1529,7 +1521,7 @@ class _SetProfileWidgetState extends State<SetProfileWidget>
                                     24.0, 0.0, 24.0, 0.0),
                                 iconPadding: EdgeInsetsDirectional.fromSTEB(
                                     0.0, 0.0, 0.0, 0.0),
-                                color: _mtaxiMint,
+                                color: scheme.primary,
                                 textStyle: FlutterFlowTheme.of(context)
                                     .titleSmall
                                     .override(
@@ -1542,7 +1534,7 @@ class _SetProfileWidgetState extends State<SetProfileWidget>
                                             .titleSmall
                                             .fontStyle,
                                       ),
-                                      color: ctaTextColor,
+                                      color: scheme.onPrimary,
                                       letterSpacing: 0.0,
                                       fontWeight: FontWeight.w800,
                                       fontStyle: FlutterFlowTheme.of(context)

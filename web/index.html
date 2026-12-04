@@ -34,28 +34,47 @@
 
   <!-- Open Graph & SEO tags -->
   <meta property="og:title" content="MTaxi" />
-  <meta property="og:description" content="Built with FlutterFlow." />
+  <meta property="og:description" content="MTaxi — поездки и доставка." />
   <meta property="og:image" content="https://storage.googleapis.com/flutterflow-prod-hosting/og_splash_gradient.png" /> 
   <meta name="twitter:title" content="MTaxi" />
-  <meta name="twitter:description" content="Built with FlutterFlow." />
+  <meta name="twitter:description" content="MTaxi — поездки и доставка." />
   <meta name="twitter:image" content="https://storage.googleapis.com/flutterflow-prod-hosting/og_splash_gradient.png" />
   <meta name="twitter:card" content="summary_large_image" />
 
   <title> MTaxi </title>
-  <meta name="description" content="Built with FlutterFlow." />
+  <meta name="description" content="MTaxi — поездки и доставка." />
     
 
   <!-- Status Bar color in Safari browser (iOS) and PWA -->
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#12051B">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)"  content="#12051B">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F3F3E9">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)"  content="#14261F">
 
   <link rel="manifest" href="manifest.json">
   <style>
+    :root {
+      color-scheme: light dark;
+      --mtaxi-page: #f3f3e9;
+      --mtaxi-ink: #153228;
+      --mtaxi-muted: #425b50;
+      --mtaxi-accent: #104d38;
+      --mtaxi-track: #d3dfd2;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --mtaxi-page: #14261f;
+        --mtaxi-ink: #fffef9;
+        --mtaxi-muted: #bee4ce;
+        --mtaxi-accent: #d5a039;
+        --mtaxi-track: #2b493d;
+      }
+    }
+
     html,
     body {
       height: 100%;
       margin: 0;
-      background: #12051b;
+      background: var(--mtaxi-page);
     }
 
     #mtaxi-splash {
@@ -64,82 +83,38 @@
       z-index: 9999;
       display: grid;
       place-items: center;
-      overflow: hidden;
-      background:
-        radial-gradient(circle at 50% 32%, rgba(40, 216, 198, 0.30), rgba(39, 19, 52, 0.12) 42%, #12051b 78%),
-        #12051b;
-      color: #ffffff;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
-
-    #mtaxi-splash::before,
-    #mtaxi-splash::after {
-      content: "";
-      position: absolute;
-      width: 220px;
-      height: 220px;
-      border-radius: 50%;
-      filter: blur(34px);
-      opacity: 0.55;
-    }
-
-    #mtaxi-splash::before {
-      left: -86px;
-      top: -70px;
-      background: rgba(91, 44, 131, 0.45);
-    }
-
-    #mtaxi-splash::after {
-      right: -80px;
-      bottom: -68px;
-      background: rgba(40, 216, 198, 0.34);
+      background: var(--mtaxi-page);
+      color: var(--mtaxi-ink);
+      font-family: "Liberation Sans", Arial, sans-serif;
     }
 
     .mtaxi-splash-card {
-      position: relative;
-      z-index: 1;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 0;
       text-align: center;
     }
 
-    .mtaxi-splash-logo {
-      width: 124px;
-      height: 124px;
-      padding: 18px;
-      border: 1px solid rgba(255, 255, 255, 0.10);
-      border-radius: 34px;
-      background: #1b0b25;
-      box-shadow: 0 28px 72px rgba(40, 216, 198, 0.25);
-      box-sizing: border-box;
-      object-fit: contain;
-    }
-
     .mtaxi-splash-title {
-      margin-top: 22px;
-      font-size: 32px;
-      line-height: 1;
-      font-weight: 800;
-      letter-spacing: 0;
+      font-size: 23px;
+      font-weight: 700;
+      letter-spacing: -1.2px;
     }
 
     .mtaxi-splash-subtitle {
-      margin-top: 9px;
-      color: rgba(255, 255, 255, 0.66);
+      margin-top: 8px;
+      color: var(--mtaxi-muted);
       font-size: 14px;
-      font-weight: 500;
     }
 
     .mtaxi-splash-progress {
       position: relative;
-      width: 156px;
+      width: 132px;
       height: 4px;
-      margin-top: 26px;
+      margin-top: 16px;
       overflow: hidden;
       border-radius: 999px;
-      background: rgba(40, 216, 198, 0.20);
+      background: var(--mtaxi-track);
     }
 
     .mtaxi-splash-progress::after {
@@ -148,8 +123,14 @@
       inset: 0;
       width: 46%;
       border-radius: inherit;
-      background: #28d8c6;
+      background: var(--mtaxi-accent);
       animation: mtaxi-loading 1.15s ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .mtaxi-splash-progress::after {
+        animation: none;
+      }
     }
 
     @keyframes mtaxi-loading {
@@ -169,7 +150,6 @@
 <body>
   <div id="mtaxi-splash" aria-label="MTaxi загружается">
     <div class="mtaxi-splash-card">
-      <img class="mtaxi-splash-logo" src="icons/app_launcher_icon.png" alt="MTaxi">
       <div class="mtaxi-splash-title">MTaxi</div>
       <div class="mtaxi-splash-subtitle">Подготавливаем поездку</div>
       <div class="mtaxi-splash-progress"></div>

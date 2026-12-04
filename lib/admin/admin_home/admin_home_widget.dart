@@ -1,3 +1,6 @@
+import '/admin/crm/admin_crm_workspace.dart';
+import '/design/mtaxi_theme.dart';
+import '/backend/uploads/mtaxi_network_image.dart';
 import 'package:flutter/material.dart';
 import '/auth/backend_auth/auth_util.dart';
 import '/backend/backend.dart';
@@ -9,14 +12,19 @@ import '/flutter_flow/flutter_flow_widgets.dart';
 import '/index.dart';
 import '/admin/admin_utils.dart';
 import 'kaspi_requests_banner.dart';
-import '/backend/push_notifications/web_push_button.dart';
+import 'kaspi_pos_connection_card.dart';
+import 'dart:async';
+import '/admin/admin_period.dart';
+import '/backend/push_notifications/push_notifications_util.dart';
+import '/admin/whatsapp/whatsapp_dialog.dart';
+import '/admin/whatsapp/admin_event_alerts.dart';
 
-const _mtaxiPageBg = Color(0xFF12051B);
+const _mtaxiPageBg = Color(0xFF143A2D);
 const _mtaxiMint = Color(0xFF28D8C6);
-const _mtaxiAdminBg = Color(0xFFF4F7F8);
-const _mtaxiAdminText = Color(0xFF17111D);
-const _mtaxiAdminMuted = Color(0xFF7C7484);
-const _mtaxiAdminBorder = Color(0xFFE8EDF1);
+const _mtaxiAdminBg = Color(0xFFF1F4EC);
+const _mtaxiAdminText = Color(0xFF153228);
+const _mtaxiAdminMuted = Color(0xFF425B50);
+const _mtaxiAdminBorder = Color(0xFFD3DFD2);
 
 class AdminHomeWidget extends StatefulWidget {
   const AdminHomeWidget({super.key});
@@ -29,8 +37,8 @@ class AdminHomeWidget extends StatefulWidget {
 }
 
 class _AdminHomeWidgetState extends State<AdminHomeWidget> {
-  static const Duration _recentRegistrationWindow = Duration(days: 3);
-  static const int _cancelledOrderStatus = 6;
+  AdminPeriod _period = AdminPeriod.days(1, 'Сегодня');
+  late Future<Map<String, dynamic>> _dashboardStats = _loadBackendDashboardStats();
   Future<_AdminServerStatus>? _serverStatusFuture;
   VoidCallback? _refreshDriverReviewDialog;
   final List<String> _collections = const [
@@ -57,7 +65,7 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
     'supportContacts': 'Контакты службы поддержки',
     'tariffsContent': 'Тарифы (тексты)',
     'routerCityToCity': 'Маршруты межгород',
-    'appSettings': 'Настройки (runtime/комиссия/доставка)',
+    'appSettings': 'Настройки приложения, комиссии и доставки',
     'order': 'Заказы',
   };
   final Set<String> _driverReviewLoadingPaths = <String>{};
@@ -100,36 +108,9 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
     );
   }
 
-  DateTime? _createdAtFromUser(Map<String, dynamic> data) {
-    final raw = data['created_time'] ?? data['createdAt'];
-    if (raw is Timestamp) return raw.toDate();
-    if (raw is DateTime) return raw;
-    return DateTime.tryParse(raw?.toString() ?? '');
-  }
-
   double _asDouble(dynamic value) {
     if (value is num) return value.toDouble();
     return double.tryParse(value?.toString() ?? '') ?? 0;
-  }
-
-  bool _isRecentUserRegistration(Map<String, dynamic> data) {
-    final createdAt = _createdAtFromUser(data);
-    if (createdAt == null) {
-      return false;
-    }
-    return DateTime.now().difference(createdAt) <= _recentRegistrationWindow;
-  }
-
-  int _orderStatusFromData(Map<String, dynamic> data) {
-    final raw = data['status'];
-    if (raw is num) {
-      return raw.toInt();
-    }
-    return int.tryParse(raw?.toString() ?? '') ?? 0;
-  }
-
-  bool _isCancelledOrder(Map<String, dynamic> data) {
-    return _orderStatusFromData(data) == _cancelledOrderStatus;
   }
 
   bool _isDriverPendingReview(Map<String, dynamic> data) {
@@ -409,7 +390,7 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
                             _driverReviewValue(data, ['password']),
                           ),
                           _buildDriverReviewImageRow(
-                            'Фото профиля/авто',
+                            'Фото автомобиля',
                             _driverReviewImageValue(
                                 data, ['avtoImage', 'photo_url']),
                             candidates: vehicleImageCandidates,
@@ -700,62 +681,46 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
     }
   }
 
-  Future<_AdminDashboardStats> _loadBackendDashboardStats() async {
-    final results = await Future.wait([
-      makeCloudCall('adminListOrders', {'limit': 500}),
-      makeCloudCall('adminListUsers', {'limit': 500}),
-      makeCloudCall('getMoneyStats', const {}),
-    ]);
-    final ordersResponse = results[0];
-    final usersResponse = results[1];
-    final moneyResponse = results[2];
-    if (ordersResponse['success'] != true ||
-        usersResponse['success'] != true ||
-        moneyResponse['success'] != true) {
-      throw Exception('Не удалось загрузить статистику');
+  Future<Map<String, dynamic>> _loadBackendDashboardStats() async {
+    final result = await makeCloudCall('getMoneyStats', {
+      ..._period.query,
+      'summaryOnly': true,
+    });
+    if (result['success'] != true) {
+      throw StateError('Не удалось загрузить статистику');
     }
+    return result;
+  }
 
-    final orders = ordersResponse['orders'] is List
-        ? (ordersResponse['orders'] as List)
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList()
-        : <Map<String, dynamic>>[];
-    final users = usersResponse['users'] is List
-        ? (usersResponse['users'] as List)
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList()
-        : <Map<String, dynamic>>[];
-    final totals = moneyResponse['totals'] is Map
-        ? Map<String, dynamic>.from(moneyResponse['totals'])
-        : <String, dynamic>{};
+  void _setDashboardPeriod(AdminPeriod period) {
+    setState(() {
+      _period = period;
+      _dashboardStats = _loadBackendDashboardStats();
+    });
+  }
 
-    final activeOrders =
-        orders.where((order) => !_isCancelledOrder(order)).toList();
-    final revenue = activeOrders.fold<double>(
-      0,
-      (sum, order) => sum + _asDouble(order['price']),
-    );
-    final driverCount = users.where((user) => user['isDriver'] == true).length;
-    final recentCount =
-        users.where((user) => _isRecentUserRegistration(user)).length;
-    final pendingDrivers =
-        users.where((user) => _isDriverPendingReview(user)).length;
+  void _openDashboardCollection(String collection, {String? role, bool filterPeriod = true}) {
+    context.pushNamed(AdminCollectionWidget.routeName, queryParameters: {
+      'collection': collection,
+      if (filterPeriod) ..._period.query,
+      if (role != null) 'role': role,
+    });
+  }
 
-    return _AdminDashboardStats(
-      orderCount: activeOrders.length,
-      cancelledOrderCount: orders.length - activeOrders.length,
-      orderRevenue: revenue,
-      driverCount: driverCount,
-      recentRegistrationCount: recentCount,
-      pendingDriverCount: pendingDrivers,
-      paymentCount:
-          int.tryParse(totals['paymentsCount']?.toString() ?? '') ?? 0,
-      paymentTotal: _asDouble(totals['topUps']),
-      pendingWithdrawalTotal: _asDouble(totals['pendingWithdrawals']),
-      withdrawalTotal: _asDouble(totals['withdrawals']),
-    );
+  void _openFinance({bool cashOnly = false}) {
+    context.pushNamed(AdminMoneyStatsWidget.routeName, queryParameters: {
+      ..._period.query,
+      if (cashOnly) 'cashOnly': 'true',
+    });
+  }
+
+  Future<void> _registerAdminNotifications() async {
+    if (!isAdminUser(currentUserDocument)) return;
+    try {
+      await enableBrowserPushForCurrentUser();
+    } catch (_) {
+      // The event log remains available without browser permission.
+    }
   }
 
   Future<_AdminServerStatus> _loadServerStatus() async {
@@ -798,6 +763,7 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
   void _refreshServerStatus() {
     setState(() {
       _serverStatusFuture = _loadServerStatus();
+      _dashboardStats = _loadBackendDashboardStats();
     });
   }
 
@@ -805,6 +771,7 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
   void initState() {
     super.initState();
     _serverStatusFuture = _loadServerStatus();
+    unawaited(_registerAdminNotifications());
   }
 
   @override
@@ -832,56 +799,55 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
   Widget _buildAdminSidebar(BuildContext context) {
     return Container(
       width: 244,
-      color: _mtaxiPageBg,
+      color: const Color(0xFFE5EEE2),
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.asset(
-                  'assets/images/app_launcher_icon.png',
-                  width: 34,
-                  height: 34,
-                  fit: BoxFit.cover,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'MTaxi',
-                style: TextStyle(
-                  fontFamily: 'Noto Sans',
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
-                ),
-              ),
-            ],
+          const MTaxiBrand(compact: true),
+          const Text(
+            'Панель управления',
+            style: TextStyle(color: _mtaxiAdminMuted, fontSize: 13),
           ),
-          const SizedBox(height: 28),
-          _adminNavItem(context, Icons.dashboard_outlined, 'Дашборд', true),
-          _adminNavItem(context, Icons.verified_user_outlined,
-              'Модерация водителей', false),
-          _adminNavItem(
-              context, Icons.people_alt_outlined, 'Пользователи', false),
-          _adminNavItem(context, Icons.receipt_long_outlined, 'Заказы', false),
-          _adminNavItem(context, Icons.payments_outlined, 'Платежи', false),
-          _adminNavItem(
-              context, Icons.support_agent_outlined, 'Поддержка', false),
-          _adminNavItem(context, Icons.settings_outlined, 'Настройки', false),
-          const Spacer(),
+          const SizedBox(height: 15),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final (icon, label) in const [
+                  (Icons.dashboard_outlined, 'Сводка'),
+                  (Icons.verified_user_outlined, 'Модерация водителей'),
+                  (Icons.receipt_long_outlined, 'Заказы'),
+                  (Icons.people_alt_outlined, 'Пользователи'),
+                  (Icons.payments_outlined, 'Платежи'),
+                  (Icons.outbox_outlined, 'Выводы'),
+                  (Icons.price_change_outlined, 'Тарифы'),
+                  (Icons.alt_route, 'Маршруты'),
+                  (Icons.settings_outlined, 'Настройки'),
+                  (Icons.analytics_outlined, 'Статистика'),
+                  (Icons.account_balance_wallet_outlined, 'Деньги'),
+                  (Icons.campaign_outlined, 'Уведомления'),
+                  (Icons.support_agent_outlined, 'Поддержка'),
+                  (Icons.history, 'Журнал'),
+                  (Icons.qr_code_2, 'Kaspi'),
+                  (Icons.stars_outlined, 'Бонусы'),
+                  (Icons.point_of_sale_outlined, 'Касса'),
+                  (Icons.chat_outlined, 'WhatsApp'),
+                ])
+                  _adminNavItem(context, icon, label, label == 'Сводка'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
           FFButtonWidget(
             onPressed: _signOutAdmin,
             text: 'Выйти',
             options: FFButtonOptions(
               width: double.infinity,
               height: 42,
-              color: Colors.white.withValues(alpha: 0.08),
+              color: const Color(0xFFD3E3D6),
               textStyle: TextStyle(
                 fontFamily: 'Noto Sans',
-                color: Colors.white,
+                color: _mtaxiAdminText,
                 fontWeight: FontWeight.w700,
               ),
               elevation: 0,
@@ -896,24 +862,24 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
   Widget _adminNavItem(
       BuildContext context, IconData icon, String label, bool selected) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 2),
       child: Material(
-        color: selected ? _mtaxiMint : Colors.transparent,
+        color: selected ? const Color(0xFFD3E3D6) : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
           onTap: () => _openAdminSection(label),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             child: Row(children: [
               Icon(icon,
-                  size: 19, color: selected ? _mtaxiPageBg : Colors.white70),
+                  size: 19, color: selected ? _mtaxiPageBg : _mtaxiAdminMuted),
               const SizedBox(width: 10),
               Expanded(
                   child: Text(label,
                       style: TextStyle(
                         fontFamily: 'Noto Sans',
-                        color: selected ? _mtaxiPageBg : Colors.white70,
+                        color: selected ? _mtaxiPageBg : _mtaxiAdminMuted,
                         fontWeight:
                             selected ? FontWeight.w800 : FontWeight.w600,
                         fontSize: 13,
@@ -926,7 +892,7 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
   }
 
   void _openAdminSection(String label) {
-    if (label == 'Дашборд') {
+    if (label == 'Сводка') {
       _refreshServerStatus();
       return;
     }
@@ -958,21 +924,58 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
               })).whenComplete(() => _refreshDriverReviewDialog = null);
       return;
     }
-    if (label == 'Поддержка') {
-      context.pushNamed(AdminSupportChatsWidget.routeName);
+    final route = switch (label) {
+      'Поддержка' => AdminSupportChatsWidget.routeName,
+      'Статистика' => AdminDriverStatsWidget.routeName,
+      'Деньги' => AdminMoneyStatsWidget.routeName,
+      'Уведомления' => AdminNotificationsWidget.routeName,
+      _ => null,
+    };
+    if (route != null) {
+      context.pushNamed(route);
+      return;
+    }
+    if (label == 'WhatsApp') {
+      _openWhatsApp();
+      return;
+    }
+    if (label == 'Касса') {
+      showDialog<void>(
+        context: context,
+        builder: (_) => const Dialog(
+          child: SizedBox(
+            width: 580,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(12),
+              child: KaspiPosConnectionCard(),
+            ),
+          ),
+        ),
+      );
       return;
     }
     final collection = switch (label) {
       'Пользователи' => 'users',
       'Заказы' => 'order',
-      'Платежи' => 'payments',
-      'Настройки' => 'appSettings',
+      'Платежи' || 'Kaspi' => 'payments',
+      'Выводы' => 'withdrawals',
+      'Тарифы' => 'City',
+      'Маршруты' => 'routerCityToCity',
+      'Настройки' || 'Бонусы' => 'appSettings',
+      'Журнал' => 'auditLogs',
       _ => null,
     };
     if (collection != null) {
       context.pushNamed(AdminCollectionWidget.routeName,
           queryParameters: {'collection': collection});
     }
+  }
+
+  void _openWhatsApp() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => const WhatsAppDialog(),
+    );
   }
 
   Widget _buildAdminWorkspace(BuildContext context) {
@@ -983,9 +986,14 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
         children: [
           _buildAdminTopBar(context),
           const SizedBox(height: 18),
+          Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
+            onPressed: () => openCrmWorkspace(context),
+            icon: const Icon(Icons.workspaces_outline),
+            label: const Text('Сверка, инциденты и права'))),
+          const SizedBox(height: 12),
           _buildDashboard(context),
           const KaspiRequestsBanner(),
-          const WebPushButton(),
+          const KaspiPosConnectionCard(),
           const SizedBox(height: 16),
           _buildDriverReviewSection(context),
           const SizedBox(height: 16),
@@ -993,6 +1001,13 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
             builder: (context, constraints) {
               final twoColumns = constraints.maxWidth >= 760;
               final tiles = [
+                _adminActionTile(
+                  context,
+                  icon: Icons.qr_code_2,
+                  title: 'WhatsApp Business',
+                  subtitle: 'Подключение и статус отправки кодов',
+                  onTap: _openWhatsApp,
+                ),
                 _adminActionTile(
                   context,
                   icon: Icons.analytics_outlined,
@@ -1067,7 +1082,7 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Дашборд',
+                'Сводка',
                 style: TextStyle(
                   fontFamily: 'Noto Sans',
                   color: _mtaxiAdminText,
@@ -1088,6 +1103,7 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
             ],
           ),
         ),
+        const AdminEventAlerts(),
         IconButton(
           onPressed: _refreshServerStatus,
           tooltip: 'Обновить',
@@ -1302,25 +1318,80 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
   Widget _buildDashboard(BuildContext context) {
     return _dashboardPanel(
       context,
-      child: FutureBuilder<_AdminDashboardStats>(
-        future: _loadBackendDashboardStats(),
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final stats = snapshot.data!;
-          return Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _ordersStatCard(context, stats),
-              _driversStatCard(context, stats),
-              _registrationsStatCard(context, stats),
-              _paymentsStatCard(context, stats),
-              _withdrawalsStatCard(context, stats),
-            ],
-          );
-        },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AdminPeriodPicker(period: _period, onChanged: _setDashboardPeriod),
+          const SizedBox(height: 16),
+          FutureBuilder<Map<String, dynamic>>(
+            future: _dashboardStats,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final data = snapshot.data;
+              if (data == null || data['dashboard'] is! Map) {
+                return TextButton(
+                  onPressed: () => _setDashboardPeriod(_period),
+                  child: const Text('Не удалось загрузить статистику. Повторить'),
+                );
+              }
+              final stats = data['dashboard'] as Map;
+              final totals = data['totals'] as Map;
+              String money(String key) => formatAppCurrency(_asDouble(totals[key]));
+              return Wrap(spacing: 12, runSpacing: 12, children: [
+                _statCard(
+                  context,
+                  title: 'Чистая денежная комиссия',
+                  value: money('netCashCommission'),
+                  subtitle: 'Списано ${money('cashCommissionCharged')} · возвраты ${money('cashCommissionRefunded')}',
+                  icon: Icons.account_balance_wallet_outlined,
+                  onTap: () => _openFinance(cashOnly: true),
+                ),
+                _statCard(
+                  context,
+                  title: 'Заказы',
+                  value: '${stats['orderCount']}',
+                  subtitle: 'Выполнено ${stats['completedCount']} · отменено ${stats['cancelledCount']}',
+                  icon: Icons.assignment_outlined,
+                  onTap: () => _openDashboardCollection('order'),
+                ),
+                _statCard(
+                  context,
+                  title: 'Водители',
+                  value: '${stats['drivers']}',
+                  subtitle: 'На линии сейчас ${stats['onlineDrivers']} · новые ${stats['newDrivers']}',
+                  icon: Icons.local_taxi_outlined,
+                  onTap: () => _openDashboardCollection('users', role: 'drivers', filterPeriod: false),
+                ),
+                _statCard(
+                  context,
+                  title: 'Новые пассажиры',
+                  value: '${stats['newPassengers']}',
+                  subtitle: 'Регистрации за выбранный период',
+                  icon: Icons.person_add_alt_1,
+                  onTap: () => _openDashboardCollection('users', role: 'passengers'),
+                ),
+                _statCard(
+                  context,
+                  title: 'Пополнения',
+                  value: money('topUps'),
+                  subtitle: 'Запросов ${totals['paymentsCount']} · ожидается ${money('pendingTopUps')}',
+                  icon: Icons.payments_outlined,
+                  onTap: () => _openDashboardCollection('payments'),
+                ),
+                _statCard(
+                  context,
+                  title: 'Вывод средств',
+                  value: money('withdrawals'),
+                  subtitle: 'Ожидается ${money('pendingWithdrawals')}',
+                  icon: Icons.account_balance_outlined,
+                  onTap: () => _openDashboardCollection('withdrawals'),
+                ),
+              ]);
+            },
+          ),
+        ],
       ),
     );
   }
@@ -1523,63 +1594,12 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
     );
   }
 
-  Widget _ordersStatCard(BuildContext context, _AdminDashboardStats stats) {
-    return _statCard(
-      context,
-      title: 'Заказы',
-      value: '${stats.orderCount}',
-      subtitle:
-          'Сумма: ${stats.orderRevenue.toStringAsFixed(0)} • Отменено: ${stats.cancelledOrderCount}',
-      icon: Icons.assignment,
-    );
-  }
-
-  Widget _driversStatCard(BuildContext context, _AdminDashboardStats stats) {
-    return _statCard(
-      context,
-      title: 'Водители',
-      value: '${stats.driverCount}',
-      subtitle: 'Активные',
-      icon: Icons.local_taxi,
-    );
-  }
-
-  Widget _registrationsStatCard(
-      BuildContext context, _AdminDashboardStats stats) {
-    return _statCard(
-      context,
-      title: 'Новые',
-      value: '${stats.recentRegistrationCount}',
-      subtitle: 'На проверке: ${stats.pendingDriverCount}',
-      icon: Icons.person_add_alt_1,
-    );
-  }
-
-  Widget _paymentsStatCard(BuildContext context, _AdminDashboardStats stats) {
-    return _statCard(
-      context,
-      title: 'Платежи',
-      value: '${stats.paymentCount}',
-      subtitle: 'Сумма: ${formatAppCurrency(stats.paymentTotal)}',
-      icon: Icons.payments,
-    );
-  }
-
-  Widget _withdrawalsStatCard(
-      BuildContext context, _AdminDashboardStats stats) {
-    return _statCard(
-      context,
-      title: 'Выводы',
-      value: formatAppCurrency(stats.pendingWithdrawalTotal),
-      subtitle:
-          'Ожидают. Выплачено: ${formatAppCurrency(stats.withdrawalTotal)}',
-      icon: Icons.account_balance,
-    );
-  }
-
   Widget _buildDriverReviewSection(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>>(
-      future: makeCloudCall('adminListUsers', {'limit': 500}),
+      future: makeCloudCall('adminListUsers', {
+        'pendingDriverReview': true,
+        'limit': 500,
+      }),
       builder: (context, snapshot) {
         if (!snapshot.hasData && !snapshot.hasError) {
           return const Padding(
@@ -1831,12 +1851,16 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
     required String value,
     required String subtitle,
     required IconData icon,
+    required VoidCallback onTap,
   }) {
-    return Container(
-      width: 178,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+      width: 204,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFFE5EEE2),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: _mtaxiAdminBorder),
         boxShadow: [
@@ -1896,6 +1920,7 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
             style: FlutterFlowTheme.of(context).labelSmall,
           ),
         ],
+      ),
       ),
     );
   }
@@ -2027,32 +2052,6 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
   }
 }
 
-class _AdminDashboardStats {
-  const _AdminDashboardStats({
-    required this.orderCount,
-    required this.cancelledOrderCount,
-    required this.orderRevenue,
-    required this.driverCount,
-    required this.recentRegistrationCount,
-    required this.pendingDriverCount,
-    required this.paymentCount,
-    required this.paymentTotal,
-    required this.pendingWithdrawalTotal,
-    required this.withdrawalTotal,
-  });
-
-  final int orderCount;
-  final int cancelledOrderCount;
-  final double orderRevenue;
-  final int driverCount;
-  final int recentRegistrationCount;
-  final int pendingDriverCount;
-  final int paymentCount;
-  final double paymentTotal;
-  final double pendingWithdrawalTotal;
-  final double withdrawalTotal;
-}
-
 class _AdminServerStatus {
   const _AdminServerStatus({
     required this.ok,
@@ -2121,7 +2120,7 @@ class _DriverReviewImagePreviewState extends State<_DriverReviewImagePreview> {
         width: double.infinity,
         height: 240,
         color: const Color(0xFFF2F4F7),
-        child: Image.network(
+        child: MTaxiNetworkImage(
           imageUrl,
           fit: BoxFit.cover,
           loadingBuilder: (context, child, loadingProgress) {

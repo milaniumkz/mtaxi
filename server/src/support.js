@@ -1,3 +1,5 @@
+const crypto = require("node:crypto");
+const { queueAdminEventInStore } = require("./admin_events");
 const { withStoreAsync, newId } = require("./store");
 const { normalizeString } = require("./utils/values");
 const { requireAdmin, addAudit } = require("./admin");
@@ -73,6 +75,9 @@ function publicChatWithUser(store, chat) {
   const result = publicChat(chat);
   if (!result) return null;
   const user = store.users.find((item) => item.id === chat.userId);
+  if (chat.guest === true) {
+    result.user = { displayName: "Ошибка входа · " + chat.guestPhoneSuffix };
+  }
   if (user) {
     result.user = {
       id: user.id,
@@ -204,6 +209,9 @@ function sendSupportChatMessageInStore(store, data, auth, { text, imageUrl }) {
     chat.unreadForUser = (chat.unreadForUser || 0) + 1;
   } else {
     chat.unreadForAdmin = (chat.unreadForAdmin || 0) + 1;
+    queueAdminEventInStore(store, "SUPPORT_MESSAGE", "Новое сообщение в поддержке",
+      user.displayName || user.phone || "Пользователь MTaxi",
+      `support-message:${message.id}`, "adminSupportChats");
   }
   return {
     success: true,
@@ -370,7 +378,85 @@ function adminClearSupportChatsInStore(store, auth) {
   };
 }
 
+function guestSignature(payload) {
+  return crypto.createHmac("sha256", process.env.MTAXI_TOKEN_SECRET || "mtaxi-local-dev-secret")
+    .update(`guest-support:${payload}`).digest();
+}
+
+function issueGuestSupportTicket(phone) {
+  const payload = Buffer.from(JSON.stringify({
+    id: newId("guestchat"),
+    suffix: phone.slice(-4),
+    exp: Date.now() + 24 * 60 * 60 * 1000,
+  })).toString("base64url");
+  return `${payload}.${guestSignature(payload).toString("base64url")}`;
+}
+
+function verifyGuestSupportTicket(value) {
+  if (typeof value !== "string" || value.length > 512) return null;
+  const [payload, signature, extra] = value.split(".");
+  if (!payload || !signature || extra !== undefined) return null;
+  const provided = Buffer.from(signature, "base64url");
+  const expected = guestSignature(payload);
+  if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) return null;
+  try {
+    const ticket = JSON.parse(Buffer.from(payload, "base64url").toString());
+    return ticket.exp > Date.now() ? ticket : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function guestSupportAsync(data, action) {
+  const ticket = verifyGuestSupportTicket(data.ticket);
+  if (!ticket) return { success: false, code: "GUEST_TICKET_EXPIRED", error: "Ссылка на чат недоступна" };
+  const text = normalizeString(data.text);
+  if (action === "send" && (!text || text.length > 1000)) {
+    return { success: false, code: "MESSAGE_INVALID", error: "Введите сообщение до 1000 символов" };
+  }
+  return withStoreAsync((store) => {
+    store.chats ||= [];
+    store.chatMessages ||= [];
+    let chat = store.chats.find((item) => item.id === ticket.id && item.guest === true);
+    if (!chat && action === "open") {
+      const admin = store.users.find((user) => user.role === "admin" && !user.blocked);
+      if (!admin) return { success: false, code: "SUPPORT_UNAVAILABLE", error: "Поддержка временно недоступна" };
+      const now = new Date().toISOString();
+      chat = {
+        id: ticket.id, supportChatKey: ticket.id, guest: true, guestPhoneSuffix: ticket.suffix,
+        userId: null, adminId: admin.id, createdAt: now, updatedAt: now,
+        unreadForAdmin: 1, unreadForUser: 0, lastMessage: "Не удалось получить код входа",
+        lastMessageTime: now,
+      };
+      store.chats.push(chat);
+      store.chatMessages.push({
+        id: newId("message"), chatId: chat.id, userId: null,
+        text: chat.lastMessage, createdAt: now, readByUser: true, readByAdmin: false,
+      });
+      queueAdminEventInStore(store, "LOGIN_SUPPORT_OPENED", "Обращение в поддержку",
+        "Пользователь открыл чат после ошибки отправки кода.", `login-support:${chat.id}`, "adminSupportChats");
+    }
+    if (!chat) return { success: false, code: "CHAT_NOT_FOUND", error: "Чат не найден" };
+    if (action === "send") {
+      const now = new Date().toISOString();
+      store.chatMessages.push({
+        id: newId("message"), chatId: chat.id, userId: null,
+        text, createdAt: now, readByUser: true, readByAdmin: false,
+      });
+      chat.lastMessage = text;
+      chat.lastMessageTime = now;
+      chat.updatedAt = now;
+      chat.unreadForAdmin = (chat.unreadForAdmin || 0) + 1;
+    }
+    const messages = store.chatMessages.filter((message) => message.chatId === chat.id)
+      .map((message) => ({ text: message.text, fromSupport: Boolean(message.userId) }));
+    return { success: true, messages };
+  });
+}
+
 module.exports = {
+  issueGuestSupportTicket,
+  guestSupportAsync,
   ensureSupportChatAsync,
   getMySupportChatAsync,
   sendSupportChatMessageAsync,

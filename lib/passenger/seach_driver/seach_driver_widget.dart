@@ -1,5 +1,8 @@
+import '/trips/trip_chat.dart';
 import '/design/mtaxi_icon.dart';
 import '/design/mtaxi_theme.dart';
+import '/design/confirmation_dialog.dart';
+import '/design/screen_heading.dart';
 import '/design/order_preview.dart';
 import '/design/trip_panel.dart';
 import '/trips/trip_navigation.dart';
@@ -24,10 +27,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'seach_driver_model.dart';
 export 'seach_driver_model.dart';
 
-const _mtaxiMint = Color(0xFF126E68);
-const _mtaxiLightText = Color(0xFF17111D);
-const _mtaxiLightMuted = Color(0xFF7C7484);
-const _mtaxiLightBorder = Color(0xFFE8EDF1);
+const _mtaxiMint = Color(0xFF104D38);
+const _mtaxiLightText = Color(0xFF153228);
+const _mtaxiLightMuted = Color(0xFF425B50);
 const _mtaxiPlum = Color(0xFF2D3844);
 
 class _PassengerAlertEvent {
@@ -60,6 +62,15 @@ class SeachDriverWidget extends StatefulWidget {
 
 class _SeachDriverWidgetState extends State<SeachDriverWidget> {
   late SeachDriverModel _model;
+  String? _detailsStreamPath;
+  Stream<OrderRecord>? _detailsStream;
+  Stream<OrderRecord> _streamForOrder(String path) {
+    if (_detailsStreamPath != path || _detailsStream == null) {
+      _detailsStreamPath = path;
+      _detailsStream = orderDetailsStreamFromBackend(path);
+    }
+    return _detailsStream!;
+  }
 
   final scaffoldKey = GlobalKey<ScaffoldState>();
   final Set<String> _expireCheckedOrderIds = {};
@@ -109,10 +120,16 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
       return explicitRef;
     }
     final ref = getEffectivePassengerOrderRef(currentUserDocument);
-    if (_shouldIgnoreOrderRef(ref)) {
-      return null;
+    if (ref != null && !_shouldIgnoreOrderRef(ref)) {
+      return ref;
     }
-    return ref;
+    // The create response can arrive before the user profile reflects it.
+    final confirmedRef = getEffectivePassengerLegacyOrderRef();
+    if (!_shouldIgnoreOrderRef(confirmedRef) &&
+        FFAppState().shouldShowPassengerWaitingScreen(confirmedRef)) {
+      return confirmedRef;
+    }
+    return null;
   }
 
   DocumentReference? _currentScreenOrderRef() {
@@ -178,7 +195,10 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted ||
+          getEffectivePassengerLegacyOrderRef()?.path != local?.path) {
+        return;
+      }
       FFAppState().syncLegacyOrderRefs(
         passengerOrderRef: value,
         driverOrderRef: getEffectiveDriverLegacyOrderRef(),
@@ -204,77 +224,79 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
             ru: 'Не удалось создать заказ. Проверьте интернет и попробуйте еще раз.',
             kk: 'Тапсырыс жасау мүмкін болмады. Интернетті тексеріп, қайталап көріңіз.',
           );
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.wifi_off_rounded,
-              size: 44,
-              color: FlutterFlowTheme.of(context).primary,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _tr(
-                ru: 'Заказ не создан',
-                kk: 'Тапсырыс жасалмады',
+    void returnToForm() {
+      FFAppState().clearPassengerOrderCreationState();
+      context.goNamed(HomePageWidget.routeName);
+    }
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(14),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: MTaxiBrand(compact: true),
               ),
-              textAlign: TextAlign.center,
-              style: FlutterFlowTheme.of(context).titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: FlutterFlowTheme.of(context).bodyMedium,
-            ),
-            const SizedBox(height: 20),
-            FFButtonWidget(
-              onPressed: () {
-                FFAppState().clearPassengerOrderCreationState();
-                context.goNamed(HomePageWidget.routeName);
-              },
-              text: _tr(
-                ru: 'Повторить',
-                kk: 'Қайталау',
+              const SizedBox(height: 12),
+              MTaxiScreenHeading(
+                icon: Icons.error_outline,
+                section: _tr(ru: 'ПОЕЗДКА И ДОСТАВКА', kk: 'САПАР ЖӘНЕ ЖЕТКІЗУ'),
+                title: _tr(ru: 'Заказ не создан', kk: 'Тапсырыс жасалмады'),
+                description: text,
               ),
-              options: FFButtonOptions(
-                height: 44,
-                width: 180,
-                color: FlutterFlowTheme.of(context).primary,
-                textStyle: FlutterFlowTheme.of(context).titleSmall.override(
-                      font: TextStyle(
-                        fontFamily: 'Noto Sans',
-                      ),
-                      color: Colors.white,
-                    ),
-                borderRadius: BorderRadius.circular(12),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: returnToForm,
+                child: Text(_tr(ru: 'Повторить', kk: 'Қайталау')),
               ),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: () {
-                FFAppState().clearPassengerOrderCreationState();
-                context.goNamed(HomePageWidget.routeName);
-              },
-              child: Text(
-                _tr(
-                  ru: 'Назад к заказу',
-                  kk: 'Тапсырысқа қайту',
-                ),
+              OutlinedButton(
+                onPressed: returnToForm,
+                child: Text(_tr(ru: 'Назад к заказу', kk: 'Тапсырысқа қайту')),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
+  Future<void> _confirmPassengerCancellation(
+    OrderRecord order, {
+    bool assigned = false,
+  }) async {
+    if (_cancelInProgress) return;
+    final confirmed = await showMTaxiConfirmation(
+      context,
+      icon: Icons.cancel_outlined,
+      section: _tr(ru: 'ПОЕЗДКА В РАБОТЕ', kk: 'САПАР ОРЫНДАЛУДА'),
+      title: _tr(
+        ru: 'Отменить заказ?',
+        kk: 'Тапсырысты болдырмау керек пе?',
+      ),
+      description: assigned
+          ? _tr(
+              ru: 'Отмена доступна до начала поездки. Деньги возвращаются после подтверждения отмены сервером.',
+              kk: 'Сапар басталғанға дейін бас тартуға болады. Ақша сервер бас тартуды растағаннан кейін қайтарылады.',
+            )
+          : _tr(
+              ru: 'Поиск водителя будет остановлен.',
+              kk: 'Жүргізушіні іздеу тоқтатылады.',
+            ),
+      action: _tr(ru: 'Отменить заказ', kk: 'Тапсырысты болдырмау'),
+      destructive: true,
+    );
+    if (confirmed && mounted) await _cancelPassengerOrderConfirmed(order);
+  }
+
   void _recoverPassengerOrderOrReturnHome() {
     if (_recoveringPassengerOrder) return;
     _recoveringPassengerOrder = true;
+    final orderPathAtStart = _currentScreenOrderRef()?.path;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       DocumentReference? recoveredOrderRef;
@@ -290,8 +312,12 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
       }
       if (!mounted) return;
       _recoveringPassengerOrder = false;
+      // Ignore a bootstrap response overtaken by a confirmed create response.
+      if (_currentScreenOrderRef()?.path != orderPathAtStart) return;
       if (recoveredOrderRef != null) {
+        _screenOrderRef = recoveredOrderRef;
         _lastVisiblePassengerOrderRef = recoveredOrderRef;
+        FFAppState().allowPassengerWaitingScreen(recoveredOrderRef);
         FFAppState().syncLegacyOrderRefs(
           passengerOrderRef: recoveredOrderRef,
           driverOrderRef: getEffectiveDriverLegacyOrderRef(),
@@ -443,13 +469,13 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
 
   Widget _buildPendingCreationPreviewCard() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
+    final surface = isDark ? const Color(0xFF20362E) : const Color(0xFFFFFFFF);
     final surfaceAlt =
-        isDark ? const Color(0xFF243437) : const Color(0xFFF7F5F8);
+        isDark ? const Color(0xFF29463A) : const Color(0xFFE5EEE2);
     final textColor = isDark ? Colors.white : _mtaxiLightText;
-    final mutedColor = isDark ? const Color(0xFF9EA8B0) : _mtaxiLightMuted;
+    final mutedColor = isDark ? const Color(0xFFB5CBBF) : _mtaxiLightMuted;
     final borderColor =
-        isDark ? const Color(0xFF2C3A3F) : const Color(0xFFE8EDF1);
+        isDark ? const Color(0xFF365449) : const Color(0xFFD3DFD2);
     final orderType = FFAppState().serviceType.trim().isNotEmpty
         ? FFAppState().serviceType.trim()
         : (FFAppState().delivery ? 'delivery' : 'taxi');
@@ -732,14 +758,7 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
     if (status == 3) {
       unawaited(_playDriverArrivedSound());
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+    // The trip panel reflects this state; repeated foreground banners obscure it.
   }
 
   void _maybeNotifyOrderStatus(OrderRecord order) {
@@ -959,9 +978,7 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
   Widget build(BuildContext context) {
     context.watch<FFAppState>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = isDark ? const Color(0xFF1B2528) : const Color(0xFFFCFCFA);
-    final surface = isDark ? const Color(0xFF13191D) : const Color(0xFFFFFFFF);
-    final borderColor = isDark ? const Color(0xFF2C3A3F) : _mtaxiLightBorder;
+    final pageBg = isDark ? const Color(0xFF14261F) : const Color(0xFFF3F3E9);
 
     return GestureDetector(
       onTap: () {
@@ -986,7 +1003,7 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
                 _screenOrderRef = effectiveOrderRef;
               }
               final orderRef = _currentScreenOrderRef();
-              _syncLocalPassengerOrderRef(effectiveOrderRef);
+              _syncLocalPassengerOrderRef(orderRef);
               if (orderRef == null) {
                 final cachedOrder = _lastVisiblePassengerOrder;
                 final creationInFlight =
@@ -1034,7 +1051,8 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
                 );
               }
               return StreamBuilder<OrderRecord>(
-                stream: orderDetailsStreamFromBackend(orderRef.path),
+                key: ValueKey(orderRef.path),
+                stream: _streamForOrder(orderRef.path),
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     final cachedOrder = _lastVisiblePassengerOrder;
@@ -1207,10 +1225,67 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
                         );
                       });
                     }
-                    return Stack(
+                    return ListView(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
                       children: [
-                        Positioned.fill(
-                          child: OrderPreview(
+                        _buildOrderInfoCard(
+                                      visibleOrder,
+                                      statusText: _tr(
+                                        ru: _canHoldAssignedOrderDuringSync(
+                                          order,
+                                          effectiveStatus,
+                                        )
+                                            ? 'Водитель назначается...'
+                                            : 'Идет поиск водителя',
+                                        kk: _canHoldAssignedOrderDuringSync(
+                                          order,
+                                          effectiveStatus,
+                                        )
+                                            ? 'Жүргізуші тағайындалуда...'
+                                            : 'Жүргізуші ізделуде',
+                                      ),
+                                    ),
+                        const SizedBox(height: 8),
+                        PassengerOffers(
+                          passengerPrice: visibleOrder.price,
+                          orderDocPath: visibleOrder.reference.path,
+                        ),
+                        const SizedBox(height: 8),
+                        FFButtonWidget(
+                            onPressed: _cancelInProgress
+                                ? null
+                                : () => _confirmPassengerCancellation(
+                                      visibleOrder,
+                                    ),
+                            text: _cancelInProgress
+                                ? _tr(
+                                    ru: 'Отменяем...',
+                                    kk: 'Болдырылуда...',
+                                  )
+                                : _tr(
+                                    ru: 'Отменить заказ',
+                                    kk: 'Тапсырысты болдырмау',
+                                  ),
+                            options: FFButtonOptions(
+                              height: 52.0,
+                              color: MTaxiDesign.card(context),
+                              textStyle: FlutterFlowTheme.of(context)
+                                  .titleSmall
+                                  .override(
+                                    color: Theme.of(context).colorScheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                              borderSide: BorderSide(
+                                color: Theme.of(context).dividerColor,
+                              ),
+                              borderRadius: BorderRadius.circular(8.0),
+                            ),
+                          ),
+                        if (visibleOrder.otCoords != null) ...[
+                          const SizedBox(height: 12),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(9),
+                            child: SizedBox(height: 190, child: OrderPreview(
                               mapOnly: true,
                               order: {
                                 ...visibleOrder.snapshotData,
@@ -1230,100 +1305,9 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
                                       }
                               },
                               onAccept: () {},
-                              onOffer: () {}),
-                        ),
-                        Positioned.fill(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 28, 16, 92),
-                            child: Align(
-                              alignment: Alignment.bottomCenter,
-                              child: SingleChildScrollView(
-                                  child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                    PassengerOffers(
-                                        orderDocPath:
-                                            visibleOrder.reference.path),
-                                    _buildOrderInfoCard(
-                                      visibleOrder,
-                                      statusText: _tr(
-                                        ru: _canHoldAssignedOrderDuringSync(
-                                          order,
-                                          effectiveStatus,
-                                        )
-                                            ? 'Водитель назначается...'
-                                            : 'Идет поиск водителя',
-                                        kk: _canHoldAssignedOrderDuringSync(
-                                          order,
-                                          effectiveStatus,
-                                        )
-                                            ? 'Жүргізуші тағайындалуда...'
-                                            : 'Жүргізуші ізделуде',
-                                      ),
-                                    ),
-                                  ])),
-                            ),
+                              onOffer: () {})),
                           ),
-                        ),
-                        Positioned(
-                          left: 16.0,
-                          right: 16.0,
-                          bottom: 16.0,
-                          child: FFButtonWidget(
-                            onPressed: _cancelInProgress
-                                ? null
-                                : () async {
-                                    final confirmed = await showDialog<bool>(
-                                        context: context,
-                                        builder: (dialog) => AlertDialog(
-                                                title: Text(_tr(
-                                                    ru: 'Отменить заказ?',
-                                                    kk: 'Тапсырысты болдырмау керек пе?')),
-                                                actions: [
-                                                  TextButton(
-                                                      onPressed: () =>
-                                                          Navigator.pop(
-                                                              dialog, false),
-                                                      child: Text(_tr(
-                                                          ru: 'Назад',
-                                                          kk: 'Артқа'))),
-                                                  TextButton(
-                                                      onPressed: () =>
-                                                          Navigator.pop(
-                                                              dialog, true),
-                                                      child: Text(_tr(
-                                                          ru: 'Отменить',
-                                                          kk: 'Болдырмау')))
-                                                ]));
-                                    if (confirmed == true && mounted)
-                                      await _cancelPassengerOrderConfirmed(
-                                          visibleOrder);
-                                  },
-                            text: _cancelInProgress
-                                ? _tr(
-                                    ru: 'Отменяем...',
-                                    kk: 'Болдырылуда...',
-                                  )
-                                : _tr(
-                                    ru: 'Отменить заказ',
-                                    kk: 'Тапсырысты болдырмау',
-                                  ),
-                            options: FFButtonOptions(
-                              height: 52.0,
-                              color: MTaxiDesign.gold,
-                              textStyle: FlutterFlowTheme.of(context)
-                                  .titleSmall
-                                  .override(
-                                    color: MTaxiDesign.ink,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                              borderSide: BorderSide(
-                                color: Colors.transparent,
-                              ),
-                              borderRadius: BorderRadius.circular(8.0),
-                            ),
-                          ),
-                        ),
+                        ],
                       ],
                     );
                   }
@@ -1339,33 +1323,45 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
                           .toString()
                           .trim();
 
-                  return Stack(
+                  final tripTitle = switch (effectiveStatus) {
+                    3 => _tr(ru: 'Водитель на месте', kk: 'Жүргізуші орнында'),
+                    4 => _tr(ru: 'Вы в пути', kk: 'Сіз жолдасыз'),
+                    _ => _tr(ru: 'Водитель едет к вам', kk: 'Жүргізуші сізге келе жатыр'),
+                  };
+                  final tripSubtitle = switch (effectiveStatus) {
+                    3 => _tr(ru: 'Можно выходить к машине.', kk: 'Көлікке шығуға болады.'),
+                    4 => _tr(ru: 'Поездка началась.', kk: 'Сапар басталды.'),
+                    _ => _tr(ru: 'Заказ принят', kk: 'Тапсырыс қабылданды'),
+                  };
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Positioned.fill(
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                        decoration: const BoxDecoration(gradient: LinearGradient(
+                          colors: [MTaxiDesign.ink, MTaxiDesign.forest])),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(_tr(ru: 'ЗАКАЗ В РАБОТЕ', kk: 'БЕЛСЕНДІ ТАПСЫРЫС'),
+                            style: const TextStyle(color: MTaxiDesign.gold, fontSize: 10,
+                              letterSpacing: 1, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 4),
+                          Text(tripTitle, style: const TextStyle(color: MTaxiDesign.paper,
+                            fontWeight: FontWeight.w700, fontSize: 29)),
+                          const SizedBox(height: 4),
+                          Text(tripSubtitle, style: const TextStyle(color: MTaxiDesign.pale)),
+                        ]),
+                      ),
+                      Expanded(
                         child: TripNavigation(
                             orderDocPath: visibleOrder.reference.path,
                             isDriver: false),
                       ),
-                      Positioned(
-                        left: 16.0,
-                        right: 16.0,
-                        bottom: 16.0,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: MediaQuery.sizeOf(context).height * 0.56,
-                          ),
-                          child: Card(
-                            clipBehavior: Clip.antiAliasWithSaveLayer,
-                            color: surface,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              side: BorderSide(color: borderColor),
-                              borderRadius: BorderRadius.circular(14.0),
-                            ),
-                            child: SingleChildScrollView(
-                              padding:
-                                  const EdgeInsets.fromLTRB(18, 10, 18, 18),
-                              physics: const BouncingScrollPhysics(),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: MediaQuery.sizeOf(context).height * 0.47,
+                        ),
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
                               child: TripPanel(
                                 order: {
                                   ...visibleOrder.snapshotData,
@@ -1378,6 +1374,7 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
                                 },
                                 status: effectiveStatus,
                                 driver: false,
+                                showHeading: false,
                                 busy: _cancelInProgress,
                                 contacts:
                                     Wrap(spacing: 8, runSpacing: 8, children: [
@@ -1397,47 +1394,20 @@ class _SeachDriverWidgetState extends State<SeachDriverWidget> {
                                       icon:
                                           const Icon(Icons.chat_bubble_outline),
                                       label: const Text('WhatsApp')),
+                                  OutlinedButton.icon(
+                                      onPressed: () => openTripChat(
+                                          context, visibleOrder.reference.path),
+                                      icon: const Icon(Icons.forum_outlined),
+                                      label: const Text('Чат')),
                                 ]),
                                 onCancel: effectiveStatus == 2 ||
                                         effectiveStatus == 3
-                                    ? () async {
-                                        if (_cancelInProgress) return;
-                                        final confirmed = await showDialog<
-                                                bool>(
-                                            context: context,
-                                            builder: (dialog) => AlertDialog(
-                                                    title: Text(_tr(
-                                                        ru: 'Отменить заказ?',
-                                                        kk:
-                                                            'Тапсырысты болдырмау керек пе?')),
-                                                    content: Text(_tr(
-                                                        ru: 'Отмена доступна до начала поездки. Деньги возвращаются только после подтверждения отмены сервером.',
-                                                        kk: 'Сапар басталғанға дейін бас тартуға болады. Ақша сервер бас тартуды растағаннан кейін ғана қайтарылады.')),
-                                                    actions: [
-                                                      TextButton(
-                                                          onPressed: () =>
-                                                              Navigator.pop(
-                                                                  dialog,
-                                                                  false),
-                                                          child: Text(_tr(
-                                                              ru: 'Назад',
-                                                              kk: 'Артқа'))),
-                                                      TextButton(
-                                                          onPressed: () =>
-                                                              Navigator.pop(
-                                                                  dialog, true),
-                                                          child: Text(_tr(
-                                                              ru: 'Отменить заказ',
-                                                              kk: 'Тапсырысты болдырмау')))
-                                                    ]));
-                                        if (confirmed == true && mounted)
-                                          await _cancelPassengerOrderConfirmed(
-                                              order);
-                                      }
+                                    ? () => _confirmPassengerCancellation(
+                                          order,
+                                          assigned: true,
+                                        )
                                     : null,
                               ),
-                            ),
-                          ),
                         ),
                       ),
                     ],
