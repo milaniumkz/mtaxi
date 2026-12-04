@@ -12,7 +12,7 @@
 - Домен для API, например `https://api.mtaxi.kz`.
 - Открыть только `80/443`, SSH оставить по ключу.
 - Рекомендуемый запуск: Docker Compose.
-- Node.js 20 или новее и `npm` нужны для predeploy/validate/ops tooling; backend в production запускается через Docker Compose.
+- Node.js 22.12 или новее и `npm` нужны для predeploy/validate/ops tooling; backend в production запускается через Docker Compose.
 
 ## 2. Env
 

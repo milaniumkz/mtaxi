@@ -338,9 +338,9 @@ async function validateProductionDeploy({
   );
   addCheck(
     checks,
-    normalize(packageJson.engines?.node) === ">=20",
+    normalize(packageJson.engines?.node) === ">=22.12.0",
     "server package Node engine",
-    "server/package.json requires Node.js 20 or newer",
+    "server/package.json requires Node.js 22.12 or newer",
   );
   addCheck(
     checks,

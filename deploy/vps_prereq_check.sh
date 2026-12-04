@@ -32,8 +32,8 @@ command -v shasum >/dev/null 2>&1 || fail "shasum is not installed"
 command -v node >/dev/null 2>&1 || fail "node is not installed"
 command -v npm >/dev/null 2>&1 || fail "npm is not installed"
 
-node -e "const major = Number(process.versions.node.split('.')[0]); process.exit(major >= 20 ? 0 : 1)" \
-  >/dev/null 2>&1 || fail "Node.js 20 or newer is required"
+node -e "const [major, minor] = process.versions.node.split('.').map(Number); process.exit(major > 22 || (major === 22 && minor >= 12) ? 0 : 1)" \
+  >/dev/null 2>&1 || fail "Node.js 22.12 or newer is required"
 
 if command -v nginx >/dev/null 2>&1; then
   nginx -v >/dev/null 2>&1 || fail "nginx exists but is not runnable"

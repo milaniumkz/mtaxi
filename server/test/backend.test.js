@@ -845,7 +845,9 @@ test("http config adds request ids and access logs without request body", () => 
 });
 
 test("production preflight validates required server env without database probe", async () => {
-  assert.equal(validNodeVersion("20.0.0"), true);
+  assert.equal(validNodeVersion("20.0.0"), false);
+  assert.equal(validNodeVersion("22.11.0"), false);
+  assert.equal(validNodeVersion("22.12.0"), true);
   assert.equal(validNodeVersion("24.10.0"), true);
   assert.equal(validNodeVersion("18.20.0"), false);
   assert.equal(validNodeVersion("bad"), false);
@@ -1404,7 +1406,7 @@ test("server scripts load dotenv for copied .env files", () => {
   const migrateSource = fs.readFileSync(path.join(__dirname, "../scripts/migrate_json_to_postgres.js"), "utf8");
 
   assert.ok(pkg.dependencies.dotenv);
-  assert.equal(pkg.engines.node, ">=20");
+  assert.equal(pkg.engines.node, ">=22.12.0");
   assert.match(pkg.scripts["db:apply-schema"], /scripts\/apply_schema\.js/);
   assert.equal(pkg.scripts.smoke, "node scripts/smoke_backend.js");
   assert.match(indexSource, /^require\("dotenv"\)\.config\(\);/);
@@ -1967,7 +1969,7 @@ test("deployment checklist documents production backend cutover", () => {
   assert.match(checklist, /docs\/vps_required_inputs\.md/);
   assert.match(checklist, /docs\/vps_inputs\.template\.env/);
   assert.match(checklist, /check_vps_inputs\.sh/);
-  assert.match(checklist, /Node\.js 20 .* `npm` нужны/);
+  assert.match(checklist, /Node\.js 22\.12 .* `npm` нужны/);
   assert.match(migrationPlan, /docs\/backend_deployment_checklist\.md/);
   assert.match(migrationPlan, /docs\/backend_migration_small_steps\.md/);
   assert.match(migrationPlan, /docs\/backend_transfer_steps\.md/);
@@ -2021,7 +2023,7 @@ test("deployment checklist documents production backend cutover", () => {
   assert.match(vpsRequiredInputs, /HANDOFF_STATUS\.md/);
   assert.match(vpsRequiredInputs, /HANDOFF_QUICK_COMMANDS\.md/);
   assert.match(vpsRequiredInputs, /короткого copy-paste сценария/);
-  assert.match(vpsRequiredInputs, /Node\.js 20\+ и `npm`/);
+  assert.match(vpsRequiredInputs, /Node\.js 22\.12\+ и `npm`/);
   assert.match(vpsRequiredInputs, /chmod \+x verify_vps_handoff\.sh/);
   assert.match(vpsRequiredInputs, /shasum -a 256 -c mtaxi-source-\*\.tar\.gz\.sha256/);
   assert.match(vpsRequiredInputs, /\.\/verify_vps_handoff\.sh \./);
@@ -2368,7 +2370,7 @@ test("deployment checklist documents production backend cutover", () => {
   assert.match(vpsPrereqScript, /systemctl list-unit-files/);
   assert.match(vpsPrereqScript, /command -v node/);
   assert.match(vpsPrereqScript, /command -v npm/);
-  assert.match(vpsPrereqScript, /major >= 20/);
+  assert.match(vpsPrereqScript, /Node\.js 22\.12 or newer is required/);
   assert.match(vpsPrereqScript, /MTAXI_MIN_FREE_DISK_GB:-10/);
   assert.match(vpsPrereqScript, /ports 80\/443 already have listeners/);
   assert.doesNotMatch(vpsPrereqScript, /systemctl enable/);
