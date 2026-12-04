@@ -636,12 +636,10 @@ class _HomePageWidgetState extends State<HomePageWidget> {
                           'type': orderType,
                           'ot': FFAppState().otkkudaString,
                           'kuda': FFAppState().kudaString,
-                          'city': () {
-                            final fromCity = cityFromText;
-                            return fromCity.isNotEmpty
-                                ? fromCity
-                                : _effectiveCity;
-                          }(),
+                          'city': orderType == 'intercity' &&
+                                  cityFromText.isNotEmpty
+                              ? cityFromText
+                              : _effectiveCity,
                           'price': price,
                           'paymentMode': fare.wallet ? 'wallet' : 'cash',
                           'usePassengerBonuses': fare.bonuses,

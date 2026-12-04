@@ -46,7 +46,7 @@ const {
   requestIdMiddleware,
   securityHeadersMiddleware,
   trustProxyForEnv,
-  uploadStaticOptionsForEnv,
+  privateUploadStaticOptions,
 } = require("../src/http_config");
 const {
   isInsecurePublicBaseUrl,
@@ -761,7 +761,7 @@ test("http config supports production CORS allow-list", async () => {
         else resolve(allowed);
       });
     }),
-    /CORS origin is not allowed/,
+    { message: "CORS origin is not allowed", status: 403 },
   );
 });
 
@@ -788,28 +788,17 @@ test("http config supports proxy trust and baseline security headers", () => {
   assert.equal(headers.next, true);
 
   const uploadHeaders = {};
-  const uploadOptions = uploadStaticOptionsForEnv({ MTAXI_UPLOAD_CACHE_MAX_AGE_SEC: "120" });
+  const uploadOptions = privateUploadStaticOptions();
   uploadOptions.setHeaders({
     setHeader(name, value) {
       uploadHeaders[name] = value;
     },
   });
   assert.equal(uploadOptions.fallthrough, false);
-  assert.equal(uploadOptions.maxAge, "120s");
-  assert.equal(uploadOptions.immutable, true);
+  assert.equal(uploadOptions.cacheControl, false);
   assert.equal(uploadHeaders["X-Content-Type-Options"], "nosniff");
   assert.equal(uploadHeaders["Cross-Origin-Resource-Policy"], "cross-origin");
-  assert.equal(uploadHeaders["Cache-Control"], "public, max-age=120, immutable");
-
-  const noCacheOptions = uploadStaticOptionsForEnv({ MTAXI_UPLOAD_CACHE_MAX_AGE_SEC: "0" });
-  const noCacheHeaders = {};
-  noCacheOptions.setHeaders({
-    setHeader(name, value) {
-      noCacheHeaders[name] = value;
-    },
-  });
-  assert.equal(noCacheOptions.immutable, false);
-  assert.equal(noCacheHeaders["Cache-Control"], "no-store");
+  assert.equal(uploadHeaders["Cache-Control"], "private, no-store");
 });
 
 test("http config adds request ids and access logs without request body", () => {
@@ -5059,6 +5048,26 @@ test("uploadFile stores media with persistent ownership metadata", async () => {
   assert.deepEqual(fs.readFileSync(path.join(process.env.MTAXI_UPLOAD_DIR, media[0])), jpegBytes);
   const metadata = JSON.parse(fs.readFileSync(path.join(process.env.MTAXI_UPLOAD_DIR, media[0]+'.owner.json')));
   assert.equal(metadata.ownerId, login.user.id);
+  const index = require("../src/index");
+  const runtime = index.startServer({ port: 0, scheduler: null });
+  try {
+    await once(runtime.server, "listening");
+    const url = `http://127.0.0.1:${runtime.server.address().port}/${result.path}`;
+    const owner = await fetch(url, {
+      headers: { Authorization: `Bearer ${login.token}` },
+    });
+    assert.equal(owner.status, 200);
+    assert.equal(owner.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Buffer.from(await owner.arrayBuffer()), jpegBytes);
+
+    const anonymous = await fetch(url);
+    assert.equal(anonymous.status, 401);
+    assert.equal(anonymous.headers.get("cache-control"), "private, no-store");
+  } finally {
+    index.stopServer(runtime, "TEST");
+    await once(runtime.server, "close");
+  }
+
 });
 
 test("publicBaseUrl uses configured URL or first forwarded proxy values", () => {
@@ -5840,6 +5849,39 @@ test("adminListUsers returns public users with search", async () => {
   assert.equal(result.users[0].password, undefined);
   assert.equal(result.users[0].hasPassword, true);
   assert.equal(result.users[0].userDocPath, "users/u_passenger_7052597368");
+});
+
+test("admin moderation filters complete pending applications before the user list limit", async () => {
+  const before = readStore();
+  const admin = before.users.find((user) => user.id === "u_admin_70000000000");
+  const draft = {
+    id: "test-draft-application",
+    displayName: "000 Draft",
+    driverRegistrationStatus: "pending_review",
+    registrationDraft: true,
+    profileCompleted: true,
+  };
+  const pending = {
+    ...draft,
+    id: "test-pending-application",
+    displayName: "ZZZ Pending",
+    registrationDraft: false,
+  };
+  try {
+    withStore((store) => {
+      store.users.push(draft, pending);
+    });
+    const general = await adminListUsersAsync({ limit: 1 }, { user: admin });
+    assert.notEqual(general.users[0].id, pending.id);
+
+    const moderated = await adminListUsersAsync(
+      { limit: 1, pendingDriverReview: true },
+      { user: admin },
+    );
+    assert.equal(moderated.users[0].id, pending.id);
+  } finally {
+    writeStore(before);
+  }
 });
 
 test("adminListAuditLogs is admin-only, searchable and newest first", async () => {

@@ -10,7 +10,7 @@ const {
   requestIdMiddleware,
   securityHeadersMiddleware,
   trustProxyForEnv,
-  uploadStaticOptionsForEnv,
+  privateUploadStaticOptions,
 } = require("./http_config");
 const { uploadDir, mediaFilename, authorizeMediaAsync } = require("./media");
 const { verifyBearerToken } = require('./auth');
@@ -37,10 +37,10 @@ function legacyCreateTokenEnabled() {
 
 app.disable("x-powered-by");
 app.set("trust proxy", trustProxyForEnv());
-app.use(cors({ origin: corsOriginForEnv() }));
 app.use(securityHeadersMiddleware);
 app.use(requestIdMiddleware);
 app.use(accessLogMiddleware());
+app.use(cors({ origin: corsOriginForEnv() }));
 app.use(express.json({ limit: jsonBodyLimitForEnv() }));
 app.use("/uploads", async (req, res, next) => {
   try {
@@ -51,7 +51,7 @@ app.use("/uploads", async (req, res, next) => {
     if (!filename || !await authorizeMediaAsync(filename, auth)) return res.status(403).json({success:false,code:'MEDIA_FORBIDDEN'});
     next();
   } catch (error) { next(error); }
-}, express.static(uploadDir, {...uploadStaticOptionsForEnv(), maxAge:0, cacheControl:false}));
+}, express.static(uploadDir, privateUploadStaticOptions()));
 
 async function sendReadiness(res) {
   const store = await storeHealth();

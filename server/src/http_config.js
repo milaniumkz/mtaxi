@@ -17,7 +17,9 @@ function corsOriginForEnv(env = process.env) {
       callback(null, true);
       return;
     }
-    callback(new Error("CORS origin is not allowed"));
+    const error = new Error("CORS origin is not allowed");
+    error.status = 403;
+    callback(error);
   };
 }
 
@@ -96,26 +98,14 @@ function securityHeadersMiddleware(req, res, next) {
   next();
 }
 
-function uploadCacheMaxAgeSecForEnv(env = process.env) {
-  const value = Number(env.MTAXI_UPLOAD_CACHE_MAX_AGE_SEC);
-  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 60 * 60 * 24 * 30;
-}
-
-function uploadStaticOptionsForEnv(env = process.env) {
-  const maxAgeSec = uploadCacheMaxAgeSecForEnv(env);
+function privateUploadStaticOptions() {
   return {
     fallthrough: false,
-    maxAge: `${maxAgeSec}s`,
-    immutable: maxAgeSec > 0,
+    cacheControl: false,
     setHeaders(res) {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-      res.setHeader(
-        "Cache-Control",
-        maxAgeSec > 0
-          ? `public, max-age=${maxAgeSec}, immutable`
-          : "no-store",
-      );
+      res.setHeader("Cache-Control", "private, no-store");
     },
   };
 }
@@ -129,6 +119,5 @@ module.exports = {
   requestIdMiddleware,
   trustProxyForEnv,
   securityHeadersMiddleware,
-  uploadCacheMaxAgeSecForEnv,
-  uploadStaticOptionsForEnv,
+  privateUploadStaticOptions,
 };
