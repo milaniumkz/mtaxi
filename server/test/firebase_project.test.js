@@ -90,3 +90,44 @@ test('web notification click opens the same-origin Kaspi admin page', async () =
   context.self.MTAXI_FIREBASE_CONFIG.projectId = 'wrong-project';
   assert.throws(() => vm.runInNewContext(source, context), /requires project/);
 });
+
+test('Firebase SDK messaging instance accepts the MTaxi multicast adapter contract', async (t) => {
+  const { initializeApp, deleteApp } = require('firebase-admin/app');
+  const { getMessaging } = require('firebase-admin/messaging');
+  const projectId = 'mtaxi-synthetic-test';
+  const previous = {
+    FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
+    FIREBASE_SERVICE_ACCOUNT_JSON: process.env.FIREBASE_SERVICE_ACCOUNT_JSON,
+    MTAXI_FCM_ENABLED: process.env.MTAXI_FCM_ENABLED,
+  };
+  process.env.FIREBASE_PROJECT_ID = projectId;
+  delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  process.env.MTAXI_FCM_ENABLED = 'true';
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  const app = initializeApp({ projectId });
+  t.after(() => deleteApp(app));
+  const multicast = t.mock.method(getMessaging(app), 'sendEachForMulticast', async () => ({
+    responses: [
+      { success: true, messageId: 'synthetic-message' },
+      { success: false, error: { code: 'messaging/registration-token-not-registered' } },
+    ],
+  }));
+  const result = await sendPushBatch({
+    tokens: ['synthetic-first', 'synthetic-first', 'synthetic-second'],
+    notification: { dataPayload: { type: 'ORDER_AVAILABLE' }, androidDataOnly: true },
+  });
+
+  assert.equal(multicast.mock.callCount(), 1);
+  const [message] = multicast.mock.calls[0].arguments;
+  assert.deepEqual(message.tokens, ['synthetic-first', 'synthetic-second']);
+  assert.equal(message.android.ttl, 30000);
+  assert.equal(result.mode, 'firebase-fcm');
+  assert.equal(result.responses[0].messageId, 'synthetic-message');
+  assert.equal(result.responses[1].errorCode, 'messaging/registration-token-not-registered');
+});
