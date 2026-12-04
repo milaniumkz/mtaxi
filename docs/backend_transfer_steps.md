@@ -111,7 +111,7 @@
 2. Домен API, например `api.mtaxi.kz`.
 3. DNS на IP VPS.
 4. HTTPS через nginx/reverse proxy.
-5. Docker Compose, systemd, Node.js 20+ и `npm`.
+5. Docker Compose, systemd, Node.js 22.12+ и `npm`.
 6. PostgreSQL через production compose.
 7. Реальный SMS provider.
 8. Реальная ссылка оплаты и callback secret.

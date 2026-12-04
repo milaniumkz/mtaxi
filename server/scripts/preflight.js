@@ -119,8 +119,11 @@ function validPort(value) {
 }
 
 function validNodeVersion(value = process.versions.node) {
-  const major = Number(normalize(value).split(".")[0]);
-  return Number.isInteger(major) && major >= 20;
+  const match = /^(\d+)\.(\d+)(?:\.\d+)?$/.exec(normalize(value));
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 22 || (major === 22 && minor >= 12);
 }
 
 function validPhone(value) {
@@ -398,7 +401,7 @@ async function runPreflight({
     checks,
     validNodeVersion(),
     "NODE_VERSION",
-    "Node.js runtime is 20 or newer",
+    "Node.js runtime is 22.12 or newer",
   );
   addCheck(
     checks,

@@ -1596,7 +1596,10 @@ class _AdminHomeWidgetState extends State<AdminHomeWidget> {
 
   Widget _buildDriverReviewSection(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>>(
-      future: makeCloudCall('adminListUsers', {'limit': 500}),
+      future: makeCloudCall('adminListUsers', {
+        'pendingDriverReview': true,
+        'limit': 500,
+      }),
       builder: (context, snapshot) {
         if (!snapshot.hasData && !snapshot.hasError) {
           return const Padding(

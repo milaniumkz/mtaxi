@@ -57,7 +57,7 @@ Backend-контейнер перед стартом выполняет `npm run
 При остановке контейнера backend обрабатывает `SIGTERM`/`SIGINT`: останавливает maintenance-worker и закрывает HTTP server.
 
 Пример production/local env лежит в `server/.env.example`. На сервере значения можно задать в process manager или скопировать в `.env`. Backend загружает `.env` через `dotenv` при `npm run start`, `npm run preflight` и `npm run db:migrate-json`.
-Runtime backend рассчитан на Node.js 20 или новее; `npm run preflight` проверяет это до production-запуска.
+Runtime backend рассчитан на Node.js 22.12 или новее; `npm run preflight` проверяет это до production-запуска.
 
 Перед запуском production можно проверить окружение:
 

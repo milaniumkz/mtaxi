@@ -27,7 +27,8 @@ function start() {
   setState("connecting");
   const current = ++generation;
   try {
-    const { Client, LocalAuth } = require("whatsapp-web.js");
+    const { Client } = require("whatsapp-web.js");
+    const { WhatsAppLocalAuth } = require("./whatsapp_browser");
     const QRCode = require("qrcode");
     const args = [];
     if (process.env.MTAXI_WHATSAPP_NO_SANDBOX === "true") args.push("--no-sandbox");
@@ -36,7 +37,7 @@ function start() {
     }
     const connection = new Client({
       authTimeoutMs: 30000,
-      authStrategy: new LocalAuth({
+      authStrategy: new WhatsAppLocalAuth({
         dataPath: path.resolve(process.env.MTAXI_WHATSAPP_SESSION_DIR || "/var/lib/mtaxi/whatsapp"),
       }),
       puppeteer: { executablePath: process.env.MTAXI_WHATSAPP_CHROME || "/usr/bin/chromium", args },

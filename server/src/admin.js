@@ -320,6 +320,15 @@ async function adminListUsersAsync(data = {}, auth) {
   return withStoreAsync(async (store) => adminListUsersInStore(store, data));
 }
 
+function isDriverPendingReview(user) {
+  const status = normalizeString(user.statusDriver).toLowerCase();
+  const registration = normalizeString(user.driverRegistrationStatus).toLowerCase();
+  const isDriver = user.isDriver === true ||
+    normalizeString(user.role).toLowerCase() === "driver" || registration !== "";
+  return isDriver && user.registrationDraft !== true && user.profileCompleted === true &&
+    (status === "pending" || registration === "pending_review");
+}
+
 function adminListUsersInStore(store, data = {}) {
   const query = normalizeString(data.query).toLowerCase();
   const roleFilter = normalizeString(data.role).toLowerCase();
@@ -329,6 +338,7 @@ function adminListUsersInStore(store, data = {}) {
   const users = [...(store.users || [])]
     .filter((user) => dateInRange(user.createdAt, from, to))
     .filter((user) => {
+      if (data.pendingDriverReview === true && !isDriverPendingReview(user)) return false;
       if (roleFilter === "admin" && user.role !== "admin") return false;
       if (roleFilter === "driver" && user.isDriver !== true) return false;
       if (roleFilter === "passenger" && user.role === "admin") return false;
